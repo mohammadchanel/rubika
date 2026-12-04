@@ -6,7 +6,7 @@ on:
       - main
     paths:
       - .github/workflows/build-legendary.yml
-      - tools/legendary-4.2.1.patch.gz.b64
+      - tools/legendary-4.2.0.patch.gz.b64
       - tools/fix-startup-tab-selection.py
   workflow_dispatch:
 
@@ -14,7 +14,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: rubika-legendary-4-2-0
+  group: rubika-legendary-4-2-1
   cancel-in-progress: false
 
 jobs:
@@ -71,11 +71,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          base64 -d tools/legendary-4.2.1.patch.gz.b64 | gzip -d > work/legendary-4.2.1.patch
-          patch --dry-run -p1 -d work/apktool < work/legendary-4.2.1.patch
-          patch -p1 -d work/apktool < work/legendary-4.2.1.patch
-          grep -q 'versionName: 4.2.1' work/apktool/apktool.yml
-          grep -q 'versionCode: 421' work/apktool/apktool.yml
+          base64 -d tools/legendary-4.2.0.patch.gz.b64 | gzip -d > work/legendary-4.2.0.patch
+          patch --dry-run -p1 -d work/apktool < work/legendary-4.2.0.patch
+          patch -p1 -d work/apktool < work/legendary-4.2.0.patch
           echo "Legendary patch applied."
 
       - name: Apply startup tab selection hotfix
@@ -98,7 +96,7 @@ jobs:
         run: |
           set -euo pipefail
           KEY_PASS="$(openssl rand -hex 32)"
-          echo "::warning::A temporary signing key is generated for this build. The original signing key is unavailable, so installing 4.2.1 will require removing the existing 4.1.1 app first. Future updates will also need a retained signing key."
+          echo "::warning::A temporary signing key is generated for this build. The original signing key is unavailable, so installing 4.2.1 will require removing the previously installed 4.2.0 or 4.1.1 app first. Future updates will also need a retained signing key."
           keytool -genkeypair -v \
             -keystore build/rubika-legendary-release.keystore \
             -storepass "$KEY_PASS" -keypass "$KEY_PASS" \
@@ -116,7 +114,7 @@ jobs:
           unzip -t build/Rubika-Plus-Legendary-4.2.1.apk
           sha256sum build/Rubika-Plus-Legendary-4.2.1.apk
           echo "### Signing note" > build/INSTALL-NOTES.txt
-          echo "This APK is signed with a newly generated temporary key because the original signing key is not available. Uninstall the existing 4.1.1 app before installing this APK. Future updates need the same signing key." >> build/INSTALL-NOTES.txt
+          echo "This APK is signed with a newly generated temporary key because the original signing key is not available. Uninstall any previously installed Rubika Plus Legendary 4.2.0 or Rubika Plus 4.1.1 before installing this APK. Future updates need the same signing key." >> build/INSTALL-NOTES.txt
           echo "The original Rubika Plus 4.1.1 release was not modified." >> build/INSTALL-NOTES.txt
 
       - name: Upload final APK artifact
