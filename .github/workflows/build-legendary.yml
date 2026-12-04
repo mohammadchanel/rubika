@@ -14,7 +14,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: rubika-legendary-4-2-2-fast
+  group: rubika-legendary-4-2-2-no-apt
   cancel-in-progress: false
 
 jobs:
@@ -35,14 +35,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          missing=()
-          for utility in curl jq unzip patch openssl; do
-            command -v "$utility" >/dev/null 2>&1 || missing+=("$utility")
-          done
-          if [ "${#missing[@]}" -gt 0 ]; then
-            sudo apt-get update
-            sudo apt-get install -y "${missing[@]}"
-          fi
+          command -v curl
+          command -v jq
+          command -v unzip
+          command -v patch
+          command -v openssl
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -x "$SDKMANAGER"
