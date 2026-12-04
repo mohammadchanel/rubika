@@ -1,0 +1,140 @@
+name: Build Rubika Plus Legendary 4.2.0
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/build-legendary.yml
+      - tools/legendary-4.2.0.patch.gz.b64
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rubika-legendary-4-2-0
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install build utilities
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y curl jq unzip patch openssl
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "build-tools;35.0.0"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+
+      - name: Download Apktool and original release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tools input work build
+          APKTOOL_URL="$(curl -fsSL https://api.github.com/repos/iBotPeaches/Apktool/releases/latest | jq -r '[.assets[] | select(.name | test("^apktool_.*\\.jar$"))][0].browser_download_url')"
+          test -n "$APKTOOL_URL" && test "$APKTOOL_URL" != "null"
+          curl -fL "$APKTOOL_URL" -o tools/apktool.jar
+          curl -fL --retry 3 --retry-delay 2 \
+            https://github.com/mohammadchanel/rubika/releases/download/v4.1.1/rubika-plus-4.1.1.apk \
+            -o input/rubika-plus-4.1.1.apk
+          echo "2fb3b40a8c273bcd9c704ada87f49128ec53ab0720412f03f0fb189a12fcb5de  input/rubika-plus-4.1.1.apk" | sha256sum --check
+
+      - name: Decode original APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar tools/apktool.jar d -f input/rubika-plus-4.1.1.apk -o work/apktool
+
+      - name: Apply Legendary navigation and visual patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 -d tools/legendary-4.2.0.patch.gz.b64 | gzip -d > work/legendary-4.2.0.patch
+          patch --dry-run -p1 -d work/apktool < work/legendary-4.2.0.patch
+          patch -p1 -d work/apktool < work/legendary-4.2.0.patch
+          grep -q 'versionName: 4.2.0' work/apktool/apktool.yml
+          grep -q 'versionCode: 420' work/apktool/apktool.yml
+          echo "Legendary patch applied."
+
+      - name: Build unsigned APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -Xmx5g -jar tools/apktool.jar b -f -j 4 --no-crunch work/apktool -o build/Rubika-Plus-Legendary-4.2.0-unsigned.apk
+          test -s build/Rubika-Plus-Legendary-4.2.0-unsigned.apk
+
+      - name: Align, sign, and verify APK
+        shell: bash
+        env:
+          KEY_PASS: ${{ secrets.RUBIKA_LEGENDARY_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEY_PASS:-}" ]; then
+            KEY_PASS="$(openssl rand -hex 32)"
+            echo "::warning::RUBIKA_LEGENDARY_KEY_PASSWORD is not configured. This one-off signing key will not be reusable for future upgrades."
+          fi
+          keytool -genkeypair -v \
+            -keystore build/rubika-legendary-release.keystore \
+            -storepass "$KEY_PASS" -keypass "$KEY_PASS" \
+            -alias rubika-legendary -keyalg RSA -keysize 3072 -validity 10000 \
+            -dname "CN=Rubika Plus Legendary, OU=Latifi, O=Latifi, C=IR"
+          zipalign -f -v 4 build/Rubika-Plus-Legendary-4.2.0-unsigned.apk build/Rubika-Plus-Legendary-4.2.0-aligned.apk
+          apksigner sign \
+            --ks build/rubika-legendary-release.keystore \
+            --ks-key-alias rubika-legendary \
+            --ks-pass pass:"$KEY_PASS" \
+            --key-pass pass:"$KEY_PASS" \
+            --out build/Rubika-Plus-Legendary-4.2.0.apk \
+            build/Rubika-Plus-Legendary-4.2.0-aligned.apk
+          apksigner verify --verbose --print-certs build/Rubika-Plus-Legendary-4.2.0.apk
+          unzip -t build/Rubika-Plus-Legendary-4.2.0.apk
+          sha256sum build/Rubika-Plus-Legendary-4.2.0.apk
+          echo "### Signing note" > build/INSTALL-NOTES.txt
+          echo "This APK is signed with the configured RUBIKA_LEGENDARY_KEY_PASSWORD secret when present. Without that secret, a temporary key is generated and future in-place upgrades will require retaining/reusing that same key." >> build/INSTALL-NOTES.txt
+          echo "The original Rubika Plus 4.1.1 release was not modified." >> build/INSTALL-NOTES.txt
+
+      - name: Upload final APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rubika-Plus-Legendary-4.2.0
+          path: |
+            build/Rubika-Plus-Legendary-4.2.0.apk
+            build/INSTALL-NOTES.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish new pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v4.2.0
+          name: Rubika Plus Legendary 4.2.0
+          prerelease: true
+          draft: false
+          generate_release_notes: false
+          body: |
+            Rubika Plus Legendary 4.2.0
+            - Telegram-inspired four-tab navigation: Chats, Contacts, Settings, Profile
+            - Redesigned dark bottom navigation with active blue pill and Persian labels
+            - Settings and Contacts wired to existing app screens
+            - Profile tab wired to the signed-in user's Rubino profile
+            - Built from the original Rubika Plus 4.1.1 release APK
+            - Original v4.1.1 release remains unchanged
+          files: build/Rubika-Plus-Legendary-4.2.0.apk
+          fail_on_unmatched_files: true
