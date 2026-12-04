@@ -165,6 +165,11 @@ jobs:
           cp work/apktool/AndroidManifest.xml output/ 2>/dev/null || true
           cp work/apktool/apktool.yml output/ 2>/dev/null || true
           cp work/jadx.log output/ 2>/dev/null || true
+          cp input/rubika-plus-4.1.1.apk output/ 2>/dev/null || true
+          cp tools/apktool.jar output/ 2>/dev/null || true
+          if [ -d work/apktool ]; then
+            tar -czf output/apktool-decoded-project.tar.gz -C work apktool
+          fi
           if [ -f work/rubika-4.1.1-rebuilt-unsigned.apk ]; then
             cp work/rubika-4.1.1-rebuilt-unsigned.apk output/
           fi
