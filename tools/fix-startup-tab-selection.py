@@ -30,8 +30,8 @@ def main() -> None:
     metadata = yml.read_text(encoding="utf-8")
     if metadata.count("  versionCode: 420") != 1 or metadata.count("  versionName: 4.2.0") != 1:
         raise RuntimeError("Unexpected apktool.yml version metadata; refusing to build")
-    metadata = metadata.replace("  versionCode: 420", "  versionCode: 422", 1)
-    metadata = metadata.replace("  versionName: 4.2.0", "  versionName: 4.2.2", 1)
+    metadata = metadata.replace("  versionCode: 420", "  versionCode: 423", 1)
+    metadata = metadata.replace("  versionName: 4.2.0", "  versionName: 4.2.3", 1)
     yml.write_text(metadata, encoding="utf-8")
 
     main = main_smali.read_text(encoding="utf-8")
@@ -81,6 +81,57 @@ def main() -> None:
 .end method"""
 
     main = replace_method(main, ".method private setupViewPager()V", new_setup)
+
+    main = main.replace(
+        "invoke-virtual {p0, p1, p2}, Lir/resaneh1/iptv/activity/MainTabFragment;->getTabText(I)Ljava/lang/String;",
+        "invoke-virtual {p0, p1}, Lir/resaneh1/iptv/activity/MainTabFragment;->getTabText(I)Ljava/lang/String;",
+        1,
+    )
+    main = main.replace(
+        "invoke-virtual {p0, p2, p3}, Lir/resaneh1/iptv/activity/MainTabFragment;->getTabText(I)Ljava/lang/String;",
+        "invoke-virtual {p0, p2}, Lir/resaneh1/iptv/activity/MainTabFragment;->getTabText(I)Ljava/lang/String;",
+        1,
+    )
+
+    safe_status_bar = ".method public isLightStatusBar()Z\\n" + """    .locals 2
+
+    invoke-virtual {p0}, Lir/resaneh1/iptv/activity/MainTabFragment;->getSelectedTabIndex()I
+    move-result v0
+
+    if-nez v0, :cond_0
+    iget-object v1, p0, Lir/resaneh1/iptv/activity/MainTabFragment;->dialogActivity:Lorg/rbmain/ui/DialogsActivity;
+    goto :check_fragment
+
+    :cond_0
+    const/4 v1, 0x1
+    if-ne v0, v1, :cond_1
+    iget-object v1, p0, Lir/resaneh1/iptv/activity/MainTabFragment;->contactFragment:Lorg/rbmain/ui/ContactsActivity;
+    goto :check_fragment
+
+    :cond_1
+    const/4 v1, 0x2
+    if-ne v0, v1, :cond_2
+    iget-object v1, p0, Lir/resaneh1/iptv/activity/MainTabFragment;->settingFragment:Lorg/rbmain/ui/ProfileActivity;
+    goto :check_fragment
+
+    :cond_2
+    const/4 v1, 0x3
+    if-ne v0, v1, :fallback
+    iget-object v1, p0, Lir/resaneh1/iptv/activity/MainTabFragment;->myProfileFragment:Lir/resaneh1/iptv/fragment/rubino/RubinoProfileActivity;
+
+    :check_fragment
+    if-eqz v1, :fallback
+    invoke-virtual {v1}, Lorg/rbmain/ui/ActionBar/BaseFragment;->isLightStatusBar()Z
+    move-result v0
+    return v0
+
+    :fallback
+    invoke-super {p0}, Lorg/rbmain/ui/ActionBar/BaseFragment;->isLightStatusBar()Z
+    move-result v0
+    return v0
+.end method"""
+
+    main = replace_method(main, ".method public isLightStatusBar()Z", safe_status_bar)
     main_smali.write_text(main, encoding="utf-8")
 
     listener = listener_smali.read_text(encoding="utf-8")
@@ -103,6 +154,11 @@ def main() -> None:
     listener = replace_method(listener, ".method public onTabReselected(Lcom/google/android/material/tabs/TabLayout$Tab;)V", safe_reselect)
     listener_smali.write_text(listener, encoding="utf-8")
 
+    if "invoke-virtual {p0, p1, p2}, Lir/resaneh1/iptv/activity/MainTabFragment;->getTabText(I)Ljava/lang/String;" in main:
+        raise RuntimeError("getTabView still calls getTabText with an invalid argument count")
+    if "invoke-virtual {p0, p2, p3}, Lir/resaneh1/iptv/activity/MainTabFragment;->getTabText(I)Ljava/lang/String;" in main:
+        raise RuntimeError("setTabView still calls getTabText with an invalid argument count")
+
     setup_start = main.find(".method private setupViewPager()V")
     setup_end = main.find(".end method", setup_start)
     setup = main[setup_start:setup_end]
@@ -111,7 +167,7 @@ def main() -> None:
     if "addTab(Lcom/google/android/material/tabs/TabLayout$Tab;)V" in setup:
         raise RuntimeError("An auto-selecting addTab call remains")
 
-    print("Legendary startup fix applied: version 4.2.2 / code 422")
+    print("Legendary startup fix applied: version 4.2.3 / code 423")
     print("Tabs are added without auto-selecting the first tab.")
     print("The initial tab selection now runs through onTabSelected after listener registration.")
 
