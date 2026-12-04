@@ -66,14 +66,17 @@ jobs:
           java -jar tools/apktool.jar d -f input/rubika-plus-4.1.1.apk -o work/apktool
 
       - name: Decompile DEX code with JADX
+        id: jadx
+        continue-on-error: true
         shell: bash
         env:
-          _JAVA_OPTIONS: -Xmx5g
+          _JAVA_OPTIONS: -Xmx4g
         run: |
-          set -euo pipefail
+          set -uo pipefail
           JADX_BIN="$(find tools/jadx -type f -path '*/bin/jadx' -print -quit)"
           chmod +x "$JADX_BIN"
-          "$JADX_BIN" --threads-count 2 -d work/jadx input/rubika-plus-4.1.1.apk
+          mkdir -p work/jadx
+          "$JADX_BIN" --threads-count 1 --no-res -d work/jadx input/rubika-plus-4.1.1.apk 2>&1 | tee work/jadx.log
 
       - name: Generate structural and network review report
         shell: bash
@@ -161,12 +164,14 @@ jobs:
           cp work/manifest-readable.xml output/ 2>/dev/null || true
           cp work/apktool/AndroidManifest.xml output/ 2>/dev/null || true
           cp work/apktool/apktool.yml output/ 2>/dev/null || true
+          cp work/jadx.log output/ 2>/dev/null || true
           if [ -f work/rubika-4.1.1-rebuilt-unsigned.apk ]; then
             cp work/rubika-4.1.1-rebuilt-unsigned.apk output/
           fi
           cat > output/BUILD-STATUS.txt <<EOF
           Source APK: Rubika Plus 4.1.1
           Source SHA-256: 2fb3b40a8c273bcd9c704ada87f49128ec53ab0720412f03f0fb189a12fcb5de
+          JADX step outcome: ${{ steps.jadx.outcome }}
           Rebuild step outcome: ${{ steps.rebuild.outcome }}
           This is an analysis/rebuild baseline only. It does not contain the requested Legendary UI modifications.
           EOF
