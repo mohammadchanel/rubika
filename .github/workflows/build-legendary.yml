@@ -14,7 +14,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: rubika-legendary-4-2-2
+  group: rubika-legendary-4-2-2-fast
   cancel-in-progress: false
 
 jobs:
