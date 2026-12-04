@@ -1,4 +1,4 @@
-name: Build Rubika Plus Legendary 4.2.3
+name: Build Rubika Plus Legendary 4.2.4
 
 on:
   push:
@@ -14,7 +14,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: rubika-legendary-4-2-3-preinstalled-sdk
+  group: rubika-legendary-4-2-4-preinstalled-sdk
   cancel-in-progress: false
 
 jobs:
@@ -50,6 +50,7 @@ jobs:
           fi
           test -x "$BUILD_TOOLS/apksigner"
           test -x "$BUILD_TOOLS/zipalign"
+          test -x "$BUILD_TOOLS/aapt"
           echo "$SDK_ROOT/build-tools/35.0.0" >> "$GITHUB_PATH"
 
       - name: Download Apktool and original release APK
@@ -57,7 +58,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p tools input work build
-          APKTOOL_URL="$(curl -fsSL https://api.github.com/repos/iBotPeaches/Apktool/releases/latest | jq -r '[.assets[] | select(.name | test("^apktool_.*\\.jar$"))][0].browser_download_url')"
+          APKTOOL_URL="https://github.com/iBotPeaches/Apktool/releases/download/v2.12.1/apktool_2.12.1.jar"
           test -n "$APKTOOL_URL" && test "$APKTOOL_URL" != "null"
           curl -fL "$APKTOOL_URL" -o tools/apktool.jar
           curl -fL --retry 3 --retry-delay 2 \
@@ -86,37 +87,41 @@ jobs:
           set -euo pipefail
           python3 tools/fix-startup-tab-selection.py work/apktool
           grep -q 'versionCode: 423' work/apktool/apktool.yml
-          grep -q 'versionName: 4.2.3' work/apktool/apktool.yml
+          grep -q 'versionName: 4.2.4' work/apktool/apktool.yml
 
       - name: Build unsigned APK
         shell: bash
         run: |
           set -euo pipefail
-          java -Xmx5g -jar tools/apktool.jar b -f work/apktool -o build/Rubika-Plus-Legendary-4.2.3-unsigned.apk
-          test -s build/Rubika-Plus-Legendary-4.2.3-unsigned.apk
+          java -Xmx5g -jar tools/apktool.jar b -f work/apktool -o build/Rubika-Plus-Legendary-4.2.4-unsigned.apk
+          test -s build/Rubika-Plus-Legendary-4.2.4-unsigned.apk
 
       - name: Align, sign, and verify APK
         shell: bash
         run: |
           set -euo pipefail
           KEY_PASS="$(openssl rand -hex 32)"
-          echo "::warning::A temporary signing key is generated for this build. The original signing key is unavailable, so installing 4.2.3 requires uninstalling the currently installed Rubika Plus build first. Future updates will also need a retained signing key."
+          echo "::warning::A temporary signing key is generated for this build. The original signing key is unavailable, so installing 4.2.4 requires uninstalling the currently installed Rubika Plus build first. Future updates will also need a retained signing key."
           keytool -genkeypair -v \
             -keystore build/rubika-legendary-release.keystore \
             -storepass "$KEY_PASS" -keypass "$KEY_PASS" \
             -alias rubika-legendary -keyalg RSA -keysize 3072 -validity 10000 \
             -dname "CN=Rubika Plus Legendary, OU=Latifi, O=Latifi, C=IR"
-          zipalign -f -v 4 build/Rubika-Plus-Legendary-4.2.3-unsigned.apk build/Rubika-Plus-Legendary-4.2.3-aligned.apk
+          zipalign -f -v 4 build/Rubika-Plus-Legendary-4.2.4-unsigned.apk build/Rubika-Plus-Legendary-4.2.4-aligned.apk
           apksigner sign \
             --ks build/rubika-legendary-release.keystore \
             --ks-key-alias rubika-legendary \
             --ks-pass pass:"$KEY_PASS" \
             --key-pass pass:"$KEY_PASS" \
-            --out build/Rubika-Plus-Legendary-4.2.3.apk \
-            build/Rubika-Plus-Legendary-4.2.3-aligned.apk
-          apksigner verify --verbose --print-certs build/Rubika-Plus-Legendary-4.2.3.apk
-          unzip -t build/Rubika-Plus-Legendary-4.2.3.apk
-          sha256sum build/Rubika-Plus-Legendary-4.2.3.apk
+            --out build/Rubika-Plus-Legendary-4.2.4.apk \
+            build/Rubika-Plus-Legendary-4.2.4-aligned.apk
+          apksigner verify --verbose --print-certs build/Rubika-Plus-Legendary-4.2.4.apk
+          zipalign -c -v 4 build/Rubika-Plus-Legendary-4.2.4.apk
+          aapt dump badging build/Rubika-Plus-Legendary-4.2.4.apk | tee build/APK-PACKAGE-INFO.txt
+          aapt dump resources build/Rubika-Plus-Legendary-4.2.4.apk > /dev/null
+          grep -q "package: name=\x27plus.rutika.m\x27 versionCode=\x27424\x27 versionName=\x274.2.4\x27" build/APK-PACKAGE-INFO.txt
+          unzip -t build/Rubika-Plus-Legendary-4.2.4.apk
+          sha256sum build/Rubika-Plus-Legendary-4.2.4.apk
           echo "### Signing note" > build/INSTALL-NOTES.txt
           echo "This APK is signed with a newly generated temporary key because the original signing key is not available. Uninstall any previously installed Rubika Plus Legendary 4.2.0 or Rubika Plus 4.1.1 before installing this APK. Future updates need the same signing key." >> build/INSTALL-NOTES.txt
           echo "The original Rubika Plus 4.1.1 release was not modified." >> build/INSTALL-NOTES.txt
@@ -124,9 +129,9 @@ jobs:
       - name: Upload final APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Rubika-Plus-Legendary-4.2.3
+          name: Rubika-Plus-Legendary-4.2.4
           path: |
-            build/Rubika-Plus-Legendary-4.2.3.apk
+            build/Rubika-Plus-Legendary-4.2.4.apk
             build/INSTALL-NOTES.txt
           if-no-files-found: error
           retention-days: 30
@@ -134,18 +139,18 @@ jobs:
       - name: Publish new pre-release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.2.3
-          name: Rubika Plus Legendary 4.2.3
+          tag_name: v4.2.4
+          name: Rubika Plus Legendary 4.2.4
           prerelease: true
           draft: false
           generate_release_notes: false
           body: |
-            Rubika Plus Legendary 4.2.3
+            Rubika Plus Legendary 4.2.4
             - Telegram-inspired four-tab navigation: Chats, Contacts, Settings, Profile
             - Redesigned dark bottom navigation with active blue pill and Persian labels
             - Settings and Contacts wired to existing app screens
             - Profile tab wired to the signed-in user's Rubino profile
             - Built from the original Rubika Plus 4.1.1 release APK
             - Original v4.1.1 release remains unchanged
-          files: build/Rubika-Plus-Legendary-4.2.3.apk
+          files: build/Rubika-Plus-Legendary-4.2.4.apk
           fail_on_unmatched_files: true

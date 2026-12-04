@@ -30,8 +30,8 @@ def main() -> None:
     metadata = yml.read_text(encoding="utf-8")
     if metadata.count("  versionCode: 420") != 1 or metadata.count("  versionName: 4.2.0") != 1:
         raise RuntimeError("Unexpected apktool.yml version metadata; refusing to build")
-    metadata = metadata.replace("  versionCode: 420", "  versionCode: 423", 1)
-    metadata = metadata.replace("  versionName: 4.2.0", "  versionName: 4.2.3", 1)
+    metadata = metadata.replace("  versionCode: 420", "  versionCode: 424", 1)
+    metadata = metadata.replace("  versionName: 4.2.0", "  versionName: 4.2.4", 1)
     yml.write_text(metadata, encoding="utf-8")
 
     main = main_smali.read_text(encoding="utf-8")
@@ -167,7 +167,7 @@ def main() -> None:
     if "addTab(Lcom/google/android/material/tabs/TabLayout$Tab;)V" in setup:
         raise RuntimeError("An auto-selecting addTab call remains")
 
-    print("Legendary startup fix applied: version 4.2.3 / code 423")
+    print("Legendary startup fix applied: version 4.2.4 / code 424")
     print("Tabs are added without auto-selecting the first tab.")
     print("The initial tab selection now runs through onTabSelected after listener registration.")
 
