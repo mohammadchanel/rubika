@@ -1,4 +1,4 @@
-name: Build Rubika Plus Legendary 4.2.5
+name: Build Rubika Plus Legendary 4.2.6
 
 on:
   push:
@@ -6,14 +6,14 @@ on:
       - main
     paths:
       - .github/workflows/build-legendary.yml
-      - tools/fix-startup-tab-selection.py
+      - tools/prepare-legendary-4.2.6.py
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: rubika-legendary-4-2-5-preinstalled-sdk
+  group: rubika-legendary-4-2-6-preinstalled-sdk
   cancel-in-progress: false
 
 jobs:
@@ -71,57 +71,62 @@ jobs:
           set -euo pipefail
           java -jar tools/apktool.jar d -f input/rubika-plus-4.1.1.apk -o work/apktool
 
-      - name: Preserve original Rubika navigation and set version metadata
+      - name: Restore original Rubika navigation and apply Telegram-inspired tab styling
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/fix-startup-tab-selection.py work/apktool
-          grep -q 'versionCode: 425' work/apktool/apktool.yml
-          grep -q 'versionName: 4.2.5' work/apktool/apktool.yml
+          python3 tools/prepare-legendary-4.2.6.py work/apktool
+          grep -q 'versionCode: 426' work/apktool/apktool.yml
+          grep -q 'versionName: 4.2.6' work/apktool/apktool.yml
+          grep -q 'NewRubinoPostListActivity' work/apktool/smali_classes3/ir/resaneh1/iptv/activity/MainTabFragment.smali
+          grep -q 'RubinoPostGridActivity' work/apktool/smali_classes3/ir/resaneh1/iptv/activity/MainTabFragment.smali
+          grep -q 'HomeVodFragment' work/apktool/smali_classes3/ir/resaneh1/iptv/activity/MainTabFragment.smali
+          grep -q 'HomePageActivityNew' work/apktool/smali_classes3/ir/resaneh1/iptv/activity/MainTabFragment.smali
 
       - name: Build unsigned APK
         shell: bash
         run: |
           set -euo pipefail
-          java -Xmx5g -jar tools/apktool.jar b -f work/apktool -o build/Rubika-Plus-Legendary-4.2.5-unsigned.apk
-          test -s build/Rubika-Plus-Legendary-4.2.5-unsigned.apk
+          java -Xmx5g -jar tools/apktool.jar b -f work/apktool -o build/Rubika-Plus-Legendary-4.2.6-unsigned.apk
+          test -s build/Rubika-Plus-Legendary-4.2.6-unsigned.apk
 
       - name: Align, sign, and verify APK
         shell: bash
         run: |
           set -euo pipefail
           KEY_PASS="$(openssl rand -hex 32)"
-          echo "::warning::A temporary signing key is generated for this build. The original signing key is unavailable, so installing 4.2.5 requires uninstalling the currently installed Rubika Plus build first. Future updates will also need a retained signing key."
+          echo "::warning::A temporary signing key is generated for this build. The original signing key is unavailable, so installing 4.2.6 requires uninstalling the currently installed Rubika Plus build first. Future updates will also need a retained signing key."
           keytool -genkeypair -v \
             -keystore build/rubika-legendary-release.keystore \
             -storepass "$KEY_PASS" -keypass "$KEY_PASS" \
             -alias rubika-legendary -keyalg RSA -keysize 3072 -validity 10000 \
             -dname "CN=Rubika Plus Legendary, OU=Latifi, O=Latifi, C=IR"
-          zipalign -f -v 4 build/Rubika-Plus-Legendary-4.2.5-unsigned.apk build/Rubika-Plus-Legendary-4.2.5-aligned.apk
+          zipalign -f -v 4 build/Rubika-Plus-Legendary-4.2.6-unsigned.apk build/Rubika-Plus-Legendary-4.2.6-aligned.apk
           apksigner sign \
             --ks build/rubika-legendary-release.keystore \
             --ks-key-alias rubika-legendary \
             --ks-pass pass:"$KEY_PASS" \
             --key-pass pass:"$KEY_PASS" \
-            --out build/Rubika-Plus-Legendary-4.2.5.apk \
-            build/Rubika-Plus-Legendary-4.2.5-aligned.apk
-          apksigner verify --verbose --print-certs build/Rubika-Plus-Legendary-4.2.5.apk
-          zipalign -c -v 4 build/Rubika-Plus-Legendary-4.2.5.apk
-          aapt dump badging build/Rubika-Plus-Legendary-4.2.5.apk | tee build/APK-PACKAGE-INFO.txt
-          aapt dump resources build/Rubika-Plus-Legendary-4.2.5.apk > /dev/null
-          grep -q "package: name='plus.rutika.m' versionCode='425' versionName='4.2.5'" build/APK-PACKAGE-INFO.txt
-          unzip -t build/Rubika-Plus-Legendary-4.2.5.apk
-          sha256sum build/Rubika-Plus-Legendary-4.2.5.apk
+            --out build/Rubika-Plus-Legendary-4.2.6.apk \
+            build/Rubika-Plus-Legendary-4.2.6-aligned.apk
+          apksigner verify --verbose --print-certs build/Rubika-Plus-Legendary-4.2.6.apk
+          zipalign -c -v 4 build/Rubika-Plus-Legendary-4.2.6.apk
+          aapt dump badging build/Rubika-Plus-Legendary-4.2.6.apk | tee build/APK-PACKAGE-INFO.txt
+          aapt dump resources build/Rubika-Plus-Legendary-4.2.6.apk > /dev/null
+          grep -q "package: name='plus.rutika.m' versionCode='426' versionName='4.2.6'" build/APK-PACKAGE-INFO.txt
+          grep -q "launchable-activity: name='org.rbmain.ui.LaunchActivity'" build/APK-PACKAGE-INFO.txt
+          unzip -t build/Rubika-Plus-Legendary-4.2.6.apk
+          sha256sum build/Rubika-Plus-Legendary-4.2.6.apk
           echo "### Signing note" > build/INSTALL-NOTES.txt
           echo "This APK is signed with a newly generated temporary key because the original signing key is not available. Uninstall the currently installed Rubika Plus app before installing this APK. Future updates need the same signing key." >> build/INSTALL-NOTES.txt
-          echo "The original Rubika Plus 4.1.1 release was not modified." >> build/INSTALL-NOTES.txt
+          echo "The original five Rubika destinations and their fragment classes are retained. The app navigation code is inherited from Rubika Plus 4.1.1; only bottom navigation presentation is restyled." >> build/INSTALL-NOTES.txt
 
       - name: Upload final APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Rubika-Plus-Legendary-4.2.5
+          name: Rubika-Plus-Legendary-4.2.6
           path: |
-            build/Rubika-Plus-Legendary-4.2.5.apk
+            build/Rubika-Plus-Legendary-4.2.6.apk
             build/INSTALL-NOTES.txt
           if-no-files-found: error
           retention-days: 30
@@ -129,18 +134,18 @@ jobs:
       - name: Publish new pre-release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.2.5
-          name: Rubika Plus Legendary 4.2.5
+          tag_name: v4.2.6
+          name: Rubika Plus Legendary 4.2.6
           prerelease: true
           draft: false
           generate_release_notes: false
           body: |
-            Rubika Plus Legendary 4.2.5
-            - Restores the original Rubika Plus 4.1.1 home navigation and menu
-            - Removes the Telegram-style bottom navigation modification
-            - Uses the original MainTabFragment and original tab screens
-            - Only application version metadata is updated to 4.2.5
-            - Built from the original Rubika Plus 4.1.1 release APK
-            - Original v4.1.1 release remains unchanged
-          files: build/Rubika-Plus-Legendary-4.2.5.apk
+            Rubika Plus Legendary 4.2.6
+            - Original Rubika Plus 4.1.1 MainTabFragment navigation retained
+            - Original VOD, Explore, Rubino, Messenger and Services destinations retained
+            - Original fragment classes, tab listener and unread badge behavior retained
+            - Only bottom navigation presentation and tab colors restyled
+            - No Telegram-only fragment or replacement profile fragment introduced
+            - Built from the original Rubika Plus 4.1.1 APK
+          files: build/Rubika-Plus-Legendary-4.2.6.apk
           fail_on_unmatched_files: true
