@@ -1,0 +1,187 @@
+name: Inspect Rubika Plus APK
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/inspect-apk.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rubika-apk-inspection
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install inspection tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y curl jq unzip python3
+          mkdir -p tools work
+          APKTOOL_URL="$(curl -fsSL https://api.github.com/repos/iBotPeaches/Apktool/releases/latest | jq -r '[.assets[] | select(.name | test("^apktool_.*\\.jar$"))][0].browser_download_url')"
+          JADX_URL="$(curl -fsSL https://api.github.com/repos/skylot/jadx/releases/latest | jq -r '[.assets[] | select(.name | test("^jadx-.*\\.zip$"))][0].browser_download_url')"
+          test -n "$APKTOOL_URL" && test "$APKTOOL_URL" != "null"
+          test -n "$JADX_URL" && test "$JADX_URL" != "null"
+          curl -fL "$APKTOOL_URL" -o tools/apktool.jar
+          curl -fL "$JADX_URL" -o tools/jadx.zip
+          unzip -q tools/jadx.zip -d tools/jadx
+          find tools/jadx -type f -path '*/bin/jadx' -print -quit | grep -q .
+          echo "APKTOOL_URL=$APKTOOL_URL" >> "$GITHUB_ENV"
+          echo "JADX_URL=$JADX_URL" >> "$GITHUB_ENV"
+
+      - name: Download the exact 4.1.1 release asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p input
+          curl -fL --retry 3 --retry-delay 2 \
+            https://github.com/mohammadchanel/rubika/releases/download/v4.1.1/rubika-plus-4.1.1.apk \
+            -o input/rubika-plus-4.1.1.apk
+          echo "2fb3b40a8c273bcd9c704ada87f49128ec53ab0720412f03f0fb189a12fcb5de  input/rubika-plus-4.1.1.apk" | sha256sum --check
+          file input/rubika-plus-4.1.1.apk
+          ls -lh input/rubika-plus-4.1.1.apk
+
+      - name: Decode resources and manifest with Apktool
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar tools/apktool.jar d -f input/rubika-plus-4.1.1.apk -o work/apktool
+
+      - name: Decompile DEX code with JADX
+        shell: bash
+        env:
+          _JAVA_OPTIONS: -Xmx5g
+        run: |
+          set -euo pipefail
+          JADX_BIN="$(find tools/jadx -type f -path '*/bin/jadx' -print -quit)"
+          chmod +x "$JADX_BIN"
+          "$JADX_BIN" --threads-count 2 -d work/jadx input/rubika-plus-4.1.1.apk
+
+      - name: Generate structural and network review report
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import re
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          root = Path("work")
+          manifest = root / "apktool" / "AndroidManifest.xml"
+          text = manifest.read_text(encoding="utf-8", errors="replace")
+          xml = ET.fromstring(text)
+          app_id = xml.attrib.get("package", "unknown")
+          uses = []
+          for node in xml.findall("uses-permission"):
+              uses.append(node.attrib.get("{http://schemas.android.com/apk/res/android}name", "unknown"))
+          app = xml.find("application")
+          app_label = app.attrib.get("{http://schemas.android.com/apk/res/android}label", "") if app is not None else ""
+          components = []
+          if app is not None:
+              for tag in ("activity", "activity-alias", "service", "receiver", "provider"):
+                  for node in app.findall(tag):
+                      components.append((tag, node.attrib.get("{http://schemas.android.com/apk/res/android}name", "unknown")))
+          haystacks = [root / "jadx" / "sources", root / "apktool" / "res", root / "apktool" / "assets"]
+          urls = set()
+          for base in haystacks:
+              if not base.exists():
+                  continue
+              for path in base.rglob("*"):
+                  if not path.is_file() or path.suffix.lower() not in {".java", ".kt", ".xml", ".json", ".txt", ".js", ".properties", ".smali"}:
+                      continue
+                  try:
+                      data = path.read_text(encoding="utf-8", errors="ignore")
+                  except OSError:
+                      continue
+                  for match in re.findall(r"https?://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+", data):
+                      urls.add(match.rstrip(".,;:)]}"))
+          report = [
+              "# Rubika Plus 4.1.1 — Reverse-engineering report",
+              "",
+              "This report was generated from the exact published APK after its SHA-256 was verified.",
+              "",
+              f"- Application ID: `{app_id}`",
+              f"- Manifest application label attribute: `{app_label}`",
+              f"- Declared permissions: {len(uses)}",
+              f"- Declared app components: {len(components)}",
+              "",
+              "## Declared permissions",
+              *[f"- `{item}`" for item in sorted(set(uses))],
+              "",
+              "## Declared components",
+              *[f"- `{kind}: {name}`" for kind, name in components],
+              "",
+              "## URL and endpoint strings found in decompiled sources/resources",
+              "These are static strings only; their presence does not prove that data is sent to them.",
+              *[f"- `{url}`" for url in sorted(urls)],
+              "",
+              "## Review limitations",
+              "- Static inspection does not prove runtime network behavior.",
+              "- Login traffic must be observed in a controlled test session before concluding which servers receive account data.",
+              "- Decompiled Java is approximate output; some behavior may remain in native libraries, reflection, obfuscated code, or server-side services.",
+          ]
+          Path("work/analysis-report.md").write_text("\n".join(report) + "\n", encoding="utf-8")
+          Path("work/manifest-readable.xml").write_text(text, encoding="utf-8")
+          print("\n".join(report[:12]))
+          PY
+
+      - name: Attempt a clean Apktool rebuild
+        id: rebuild
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar tools/apktool.jar b work/apktool -o work/rubika-4.1.1-rebuilt-unsigned.apk
+
+      - name: Package inspection outputs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          cp work/analysis-report.md output/ 2>/dev/null || true
+          cp work/manifest-readable.xml output/ 2>/dev/null || true
+          cp work/apktool/AndroidManifest.xml output/ 2>/dev/null || true
+          cp work/apktool/apktool.yml output/ 2>/dev/null || true
+          if [ -f work/rubika-4.1.1-rebuilt-unsigned.apk ]; then
+            cp work/rubika-4.1.1-rebuilt-unsigned.apk output/
+          fi
+          cat > output/BUILD-STATUS.txt <<EOF
+          Source APK: Rubika Plus 4.1.1
+          Source SHA-256: 2fb3b40a8c273bcd9c704ada87f49128ec53ab0720412f03f0fb189a12fcb5de
+          Rebuild step outcome: ${{ steps.rebuild.outcome }}
+          This is an analysis/rebuild baseline only. It does not contain the requested Legendary UI modifications.
+          EOF
+          if [ -d work/jadx/sources ]; then
+            tar -czf output/decompiled-java-sources.tar.gz -C work/jadx sources
+          fi
+          if [ -d work/apktool/res ]; then
+            tar -czf output/decoded-resources.tar.gz -C work/apktool res
+          fi
+
+      - name: Upload inspection artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rubika-plus-4.1.1-inspection
+          path: output/
+          if-no-files-found: warn
+          retention-days: 7
