@@ -109,7 +109,7 @@ jobs:
           zipalign -c -v 4 build/Rubika-Plus-Legendary-4.2.5.apk
           aapt dump badging build/Rubika-Plus-Legendary-4.2.5.apk | tee build/APK-PACKAGE-INFO.txt
           aapt dump resources build/Rubika-Plus-Legendary-4.2.5.apk > /dev/null
-          grep -q "package: name='plus.rutika.m' versionCode='424' versionName='4.2.5'" build/APK-PACKAGE-INFO.txt
+          grep -q "package: name='plus.rutika.m' versionCode='425' versionName='4.2.5'" build/APK-PACKAGE-INFO.txt
           unzip -t build/Rubika-Plus-Legendary-4.2.5.apk
           sha256sum build/Rubika-Plus-Legendary-4.2.5.apk
           echo "### Signing note" > build/INSTALL-NOTES.txt
