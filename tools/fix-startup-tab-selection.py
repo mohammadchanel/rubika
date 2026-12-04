@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 from pathlib import Path
-import re
 import sys
+
 
 def replace_method(source: str, marker: str, replacement: str) -> str:
     start = source.find(marker)
@@ -12,6 +12,7 @@ def replace_method(source: str, marker: str, replacement: str) -> str:
         raise RuntimeError(f"Method end not found: {marker}")
     end += len(".end method")
     return source[:start] + replacement.rstrip() + source[end:]
+
 
 def main() -> None:
     if len(sys.argv) != 2:
@@ -29,13 +30,12 @@ def main() -> None:
     metadata = yml.read_text(encoding="utf-8")
     if metadata.count("  versionCode: 420") != 1 or metadata.count("  versionName: 4.2.0") != 1:
         raise RuntimeError("Unexpected apktool.yml version metadata; refusing to build")
-    metadata = metadata.replace("  versionCode: 420", "  versionCode: 421", 1)
-    metadata = metadata.replace("  versionName: 4.2.0", "  versionName: 4.2.1", 1)
+    metadata = metadata.replace("  versionCode: 420", "  versionCode: 422", 1)
+    metadata = metadata.replace("  versionName: 4.2.0", "  versionName: 4.2.2", 1)
     yml.write_text(metadata, encoding="utf-8")
 
     main = main_smali.read_text(encoding="utf-8")
-    new_setup = """.method private setupViewPager()V
-    .locals 6
+    new_setup = ".method private setupViewPager()V\n" + """    .locals 6
 
     invoke-virtual {p0}, Lorg/rbmain/ui/ActionBar/BaseFragment;->getContext()Landroid/content/Context;
     move-result-object v0
@@ -44,7 +44,7 @@ def main() -> None:
 
     :goto_0
     iget v3, p0, Lir/resaneh1/iptv/activity/MainTabFragment;->tabCount:I
-    if-ge v2, v3, :cond_1
+    if-ge v2, v3, :cond_0
 
     iget-object v3, p0, Lir/resaneh1/iptv/activity/MainTabFragment;->totalTabTime:[J
     const-wide/16 v4, 0x0
@@ -61,12 +61,13 @@ def main() -> None:
     invoke-virtual {v4, v5}, Lcom/google/android/material/tabs/TabLayout$Tab;->setCustomView(Landroid/view/View;)Lcom/google/android/material/tabs/TabLayout$Tab;
     move-result-object v4
 
-    invoke-virtual {v3, v4}, Lcom/google/android/material/tabs/TabLayout;->addTab(Lcom/google/android/material/tabs/TabLayout$Tab;)V
+    const/4 v5, 0x0
+    invoke-virtual {v3, v4, v5}, Lcom/google/android/material/tabs/TabLayout;->addTab(Lcom/google/android/material/tabs/TabLayout$Tab;Z)V
 
     add-int/lit8 v2, v2, 0x1
     goto :goto_0
 
-    :cond_1
+    :cond_0
     iget-object v1, p0, Lir/resaneh1/iptv/activity/MainTabFragment;->tabLayout:Lcom/google/android/material/tabs/TabLayout;
     invoke-static {v1}, Lorg/rbmain/ui/GhostSecUi;->tabs(Lcom/google/android/material/tabs/TabLayout;)V
 
@@ -80,13 +81,10 @@ def main() -> None:
 .end method"""
 
     main = replace_method(main, ".method private setupViewPager()V", new_setup)
-    if "if-nez v2, :cond_0" in main:
-        raise RuntimeError("Pre-listener tab selection pattern still exists")
     main_smali.write_text(main, encoding="utf-8")
 
     listener = listener_smali.read_text(encoding="utf-8")
-    safe_reselect = """.method public onTabReselected(Lcom/google/android/material/tabs/TabLayout$Tab;)V
-    .locals 2
+    safe_reselect = ".method public onTabReselected(Lcom/google/android/material/tabs/TabLayout$Tab;)V\n" + """    .locals 2
 
     invoke-virtual {p1}, Lcom/google/android/material/tabs/TabLayout$Tab;->getPosition()I
     move-result v0
@@ -105,9 +103,18 @@ def main() -> None:
     listener = replace_method(listener, ".method public onTabReselected(Lcom/google/android/material/tabs/TabLayout$Tab;)V", safe_reselect)
     listener_smali.write_text(listener, encoding="utf-8")
 
-    print("Legendary startup-tab hotfix applied: version 4.2.1 / code 421")
-    print("Tabs are now selected only after the selection listener has been registered.")
-    print("Reselection no longer creates or dereferences a missing chat fragment.")
+    setup_start = main.find(".method private setupViewPager()V")
+    setup_end = main.find(".end method", setup_start)
+    setup = main[setup_start:setup_end]
+    if "addTab(Lcom/google/android/material/tabs/TabLayout$Tab;Z)V" not in setup:
+        raise RuntimeError("Tabs are still being auto-selected during setup")
+    if "addTab(Lcom/google/android/material/tabs/TabLayout$Tab;)V" in setup:
+        raise RuntimeError("An auto-selecting addTab call remains")
+
+    print("Legendary startup fix applied: version 4.2.2 / code 422")
+    print("Tabs are added without auto-selecting the first tab.")
+    print("The initial tab selection now runs through onTabSelected after listener registration.")
+
 
 if __name__ == "__main__":
     main()
