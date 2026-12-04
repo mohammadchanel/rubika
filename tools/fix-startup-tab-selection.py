@@ -14,8 +14,8 @@ def main() -> None:
         raise RuntimeError(f"Required file missing: {yml}")
 
     metadata = yml.read_text(encoding="utf-8")
-    metadata, code_count = re.subn(r"(?m)^(\\s+versionCode:)\\s*\\d+\\s*$", r"\\g<1> 425", metadata)
-    metadata, name_count = re.subn(r"(?m)^(\\s+versionName:)\\s*.*$", r"\\g<1> 4.2.5", metadata)
+    metadata, code_count = re.subn(r"(?m)^(\s+versionCode:)\s*\d+\s*$", r"\g<1> 425", metadata)
+    metadata, name_count = re.subn(r"(?m)^(\s+versionName:)\s*.*$", r"\g<1> 4.2.5", metadata)
 
     if code_count != 1 or name_count != 1:
         raise RuntimeError(f"Unexpected version metadata entries: versionCode={code_count}, versionName={name_count}")
