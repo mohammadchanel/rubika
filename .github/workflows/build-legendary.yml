@@ -58,7 +58,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p tools input work build
-          APKTOOL_URL="https://github.com/iBotPeaches/Apktool/releases/download/v2.12.1/apktool_2.12.1.jar"
+          APKTOOL_URL="https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar"
           test -n "$APKTOOL_URL" && test "$APKTOOL_URL" != "null"
           curl -fL "$APKTOOL_URL" -o tools/apktool.jar
           curl -fL --retry 3 --retry-delay 2 \
