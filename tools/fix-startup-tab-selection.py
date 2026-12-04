@@ -27,10 +27,10 @@ def main() -> None:
             raise RuntimeError(f"Required file missing: {path}")
 
     metadata = yml.read_text(encoding="utf-8")
-    metadata, code_count = re.subn(r"(?m)^(  versionCode: )420$", r"\\g<1>421", metadata)
-    metadata, name_count = re.subn(r"(?m)^(  versionName: )4\\.2\\.0$", r"\\g<1>4.2.1", metadata)
-    if code_count != 1 or name_count != 1:
+    if metadata.count("  versionCode: 420") != 1 or metadata.count("  versionName: 4.2.0") != 1:
         raise RuntimeError("Unexpected apktool.yml version metadata; refusing to build")
+    metadata = metadata.replace("  versionCode: 420", "  versionCode: 421", 1)
+    metadata = metadata.replace("  versionName: 4.2.0", "  versionName: 4.2.1", 1)
     yml.write_text(metadata, encoding="utf-8")
 
     main = main_smali.read_text(encoding="utf-8")
