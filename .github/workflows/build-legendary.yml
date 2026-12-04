@@ -86,7 +86,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/fix-startup-tab-selection.py work/apktool
-          grep -q 'versionCode: 423' work/apktool/apktool.yml
+          grep -q 'versionCode: 424' work/apktool/apktool.yml
           grep -q 'versionName: 4.2.4' work/apktool/apktool.yml
 
       - name: Build unsigned APK
@@ -119,11 +119,11 @@ jobs:
           zipalign -c -v 4 build/Rubika-Plus-Legendary-4.2.4.apk
           aapt dump badging build/Rubika-Plus-Legendary-4.2.4.apk | tee build/APK-PACKAGE-INFO.txt
           aapt dump resources build/Rubika-Plus-Legendary-4.2.4.apk > /dev/null
-          grep -q "package: name=\x27plus.rutika.m\x27 versionCode=\x27424\x27 versionName=\x274.2.4\x27" build/APK-PACKAGE-INFO.txt
+          grep -q "package: name='plus.rutika.m' versionCode='424' versionName='4.2.4'" build/APK-PACKAGE-INFO.txt
           unzip -t build/Rubika-Plus-Legendary-4.2.4.apk
           sha256sum build/Rubika-Plus-Legendary-4.2.4.apk
           echo "### Signing note" > build/INSTALL-NOTES.txt
-          echo "This APK is signed with a newly generated temporary key because the original signing key is not available. Uninstall any previously installed Rubika Plus Legendary 4.2.0 or Rubika Plus 4.1.1 before installing this APK. Future updates need the same signing key." >> build/INSTALL-NOTES.txt
+          echo "This APK is signed with a newly generated temporary key because the original signing key is not available. Uninstall any previously installed Rubika Plus Legendary build before installing this APK. Future updates need the same signing key." >> build/INSTALL-NOTES.txt
           echo "The original Rubika Plus 4.1.1 release was not modified." >> build/INSTALL-NOTES.txt
 
       - name: Upload final APK artifact
