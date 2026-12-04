@@ -30,18 +30,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install build utilities
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y curl jq unzip patch openssl
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager "build-tools;35.0.0"
-          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$SDKMANAGER"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "build-tools;35.0.0"
+          echo "$SDK_ROOT/build-tools/35.0.0" >> "$GITHUB_PATH"
 
       - name: Download Apktool and original release APK
         shell: bash
@@ -77,19 +79,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          java -Xmx5g -jar tools/apktool.jar b -f -j 4 --no-crunch work/apktool -o build/Rubika-Plus-Legendary-4.2.0-unsigned.apk
+          java -Xmx5g -jar tools/apktool.jar b -f work/apktool -o build/Rubika-Plus-Legendary-4.2.0-unsigned.apk
           test -s build/Rubika-Plus-Legendary-4.2.0-unsigned.apk
 
       - name: Align, sign, and verify APK
         shell: bash
-        env:
-          KEY_PASS: ${{ secrets.RUBIKA_LEGENDARY_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "${KEY_PASS:-}" ]; then
-            KEY_PASS="$(openssl rand -hex 32)"
-            echo "::warning::RUBIKA_LEGENDARY_KEY_PASSWORD is not configured. This one-off signing key will not be reusable for future upgrades."
-          fi
+          KEY_PASS="$(openssl rand -hex 32)"
+          echo "::warning::A temporary signing key is generated for this build. The original signing key is unavailable, so installing 4.2.0 will require removing the existing 4.1.1 app first. Future updates will also need a retained signing key."
           keytool -genkeypair -v \
             -keystore build/rubika-legendary-release.keystore \
             -storepass "$KEY_PASS" -keypass "$KEY_PASS" \
@@ -107,7 +105,7 @@ jobs:
           unzip -t build/Rubika-Plus-Legendary-4.2.0.apk
           sha256sum build/Rubika-Plus-Legendary-4.2.0.apk
           echo "### Signing note" > build/INSTALL-NOTES.txt
-          echo "This APK is signed with the configured RUBIKA_LEGENDARY_KEY_PASSWORD secret when present. Without that secret, a temporary key is generated and future in-place upgrades will require retaining/reusing that same key." >> build/INSTALL-NOTES.txt
+          echo "This APK is signed with a newly generated temporary key because the original signing key is not available. Uninstall the existing 4.1.1 app before installing this APK. Future updates need the same signing key." >> build/INSTALL-NOTES.txt
           echo "The original Rubika Plus 4.1.1 release was not modified." >> build/INSTALL-NOTES.txt
 
       - name: Upload final APK artifact
