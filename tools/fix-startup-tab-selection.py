@@ -93,7 +93,7 @@ def main() -> None:
         1,
     )
 
-    safe_status_bar = ".method public isLightStatusBar()Z\\n" + """    .locals 2
+    safe_status_bar = ".method public isLightStatusBar()Z\n" + """    .locals 2
 
     invoke-virtual {p0}, Lir/resaneh1/iptv/activity/MainTabFragment;->getSelectedTabIndex()I
     move-result v0
