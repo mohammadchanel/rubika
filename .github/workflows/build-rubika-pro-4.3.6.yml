@@ -108,7 +108,7 @@ jobs:
               assert end >= 0, f'method is incomplete: {signature}'
               return source[start:end]
 
-          assert 'versionCode: 435' in meta and 'versionName: 4.3.6' in meta
+          assert 'versionCode: 436' in meta and 'versionName: 4.3.6' in meta
           assert dialogs.count('setOnItemClickListener(Lorg/rbmain/ui/Components/RecyclerListView$OnItemClickListenerExtended;)V') >= 2
           assert dialogs.count('setOnItemLongClickListener(Lorg/rbmain/ui/Components/RecyclerListView$OnItemLongClickListenerExtended;)V') >= 2
           assert 'setTenSecondLongClick' not in dialogs
