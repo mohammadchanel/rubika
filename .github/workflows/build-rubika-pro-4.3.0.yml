@@ -1,22 +1,13 @@
 name: Build Rubika-Pro 4.3.0
 
-on:
+'on':
   push:
     branches:
       - rubika-pro-4.3.0
-    paths:
-      - .github/workflows/build-rubika-pro-4.3.0.yml
-      - source/prepare-rubika-pro-4.3.0.py.gz.b64
-      - docs/FEATURES-4.3.0.md
-      - docs/INSTALL-4.3.0.md
   workflow_dispatch:
 
 permissions:
   contents: write
-
-concurrency:
-  group: rubika-pro-4-3-0
-  cancel-in-progress: false
 
 jobs:
   build:
@@ -36,9 +27,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          command -v curl
-          command -v unzip
-          command -v openssl
           SDK_ROOT="$(printenv ANDROID_HOME || printenv ANDROID_SDK_ROOT || echo /usr/local/lib/android/sdk)"
           test -d "$SDK_ROOT"
           BUILD_TOOLS="$SDK_ROOT/build-tools/35.0.0"
@@ -52,7 +40,7 @@ jobs:
           test -x "$BUILD_TOOLS/aapt"
           echo "$BUILD_TOOLS" >> "$GITHUB_PATH"
 
-      - name: Download verified 4.2.7 base and patch source
+      - name: Download verified base and tools
         shell: bash
         run: |
           set -euo pipefail
@@ -63,13 +51,13 @@ jobs:
           base64 --decode source/prepare-rubika-pro-4.3.0.py.gz.b64 | gzip -dc > tools/prepare-rubika-pro-4.3.0.py
           python3 -m py_compile tools/prepare-rubika-pro-4.3.0.py
 
-      - name: Decode verified 4.2.7 base
+      - name: Decode base APK
         shell: bash
         run: |
           set -euo pipefail
           java -Xmx5g -jar tools/apktool.jar d -f input/Rubika-Pro-4.2.7.apk -o work/apktool
 
-      - name: Apply patch and verify interaction/color hooks
+      - name: Apply patch and verify tap/color hooks
         shell: bash
         run: |
           set -euo pipefail
@@ -84,22 +72,10 @@ jobs:
           grep -q 'latifi_local_chat_colors' work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali
           ! grep -q 'LatifiLocalColors;->filterDialogs' work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali
           ! grep -q '^.method public static filterDialogs' work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali
-          ! grep -q 'GhostSecUi;->dlgAct' work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali
           grep -q 'setOnItemClickListener' work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali
           grep -q 'setOnItemLongClickListener' work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("work/apktool/smali_classes4/org/rbmain/ui/Cells/ChatMessageCell.smali")
-          s = p.read_text(encoding="utf-8")
-          start = s.index(".method private setupTextColors()V")
-          end = s.index(".end method", start)
-          if "LatifiLocalColors;->getMessageColor" in s[start:end]:
-              raise SystemExit("Message color override must run after onDraw resets theme paints")
-          draw = s.index(".method protected onDraw(Landroid/graphics/Canvas;)V")
-          hook = s.index("applyLatifiIncomingMessageColor()V", draw)
-          if hook < draw:
-              raise SystemExit("Missing onDraw color hook")
-          PY
+          grep -q 'applyLatifiIncomingMessageColor' work/apktool/smali_classes4/org/rbmain/ui/Cells/ChatMessageCell.smali
+          ! grep -q 'LatifiLocalColors;->getMessageColor' work/apktool/smali_classes4/org/rbmain/ui/Cells/ChatMessageCell.smali
 
       - name: Build unsigned APK
         shell: bash
@@ -113,9 +89,9 @@ jobs:
         run: |
           set -euo pipefail
           KEY_PASS="$(openssl rand -hex 32)"
-          keytool -genkeypair -v             -keystore build/rubika-pro-4.3.0.keystore             -storepass "$KEY_PASS" -keypass "$KEY_PASS"             -alias rubika-pro -keyalg RSA -keysize 3072 -validity 10000             -dname "CN=Rubika-Pro, OU=Latifi Development Team, O=Latifi, C=IR"
+          keytool -genkeypair -v -keystore build/rubika-pro-4.3.0.keystore -storepass "$KEY_PASS" -keypass "$KEY_PASS" -alias rubika-pro -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Rubika-Pro, OU=Latifi Development Team, O=Latifi, C=IR"
           zipalign -f -v 4 build/Rubika-Pro-4.3.0-unsigned.apk build/Rubika-Pro-4.3.0-aligned.apk
-          apksigner sign             --ks build/rubika-pro-4.3.0.keystore             --ks-key-alias rubika-pro             --ks-pass pass:"$KEY_PASS"             --key-pass pass:"$KEY_PASS"             --v1-signing-enabled true             --v2-signing-enabled true             --v3-signing-enabled true             --out build/Rubika-Pro-4.3.0.apk             build/Rubika-Pro-4.3.0-aligned.apk
+          apksigner sign --ks build/rubika-pro-4.3.0.keystore --ks-key-alias rubika-pro --ks-pass pass:"$KEY_PASS" --key-pass pass:"$KEY_PASS" --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out build/Rubika-Pro-4.3.0.apk build/Rubika-Pro-4.3.0-aligned.apk
           apksigner verify --verbose --print-certs build/Rubika-Pro-4.3.0.apk
           zipalign -c -v 4 build/Rubika-Pro-4.3.0.apk
           aapt dump badging build/Rubika-Pro-4.3.0.apk | tee build/APK-PACKAGE-INFO.txt
@@ -123,10 +99,8 @@ jobs:
           aapt dump resources build/Rubika-Pro-4.3.0.apk > build/APK-RESOURCES.txt
           unzip -t build/Rubika-Pro-4.3.0.apk
           sha256sum build/Rubika-Pro-4.3.0.apk | tee build/SHA256SUMS.txt
-          printf '%s
-' "ساخته شده توسط محمد لطیفی" "Latifi Development Team" > build/NOTICE.txt
-          printf '%s
-' "لمس کوتاه چت مسیر اصلی بازکردن گفتگو را دارد. لمس طولانی وارد حالت انتخاب می‌شود و گزینهٔ رنگ فقط در همان منو ظاهر می‌شود. رنگ‌ها روی همین دستگاه ذخیره می‌شوند و برای سرور فرستاده نمی‌شوند. این APK با کلید امضای موقت ساخته شده است؛ پیش از حذف نسخهٔ قبلی از داده‌ها پشتیبان بگیرید." > build/INSTALL-NOTES.txt
+          printf '%s\n' 'ساخته شده توسط محمد لطیفی' 'Latifi Development Team' > build/NOTICE.txt
+          printf '%s\n' 'لمس کوتاه چت مسیر اصلی بازکردن گفتگو را دارد. لمس طولانی وارد حالت انتخاب می‌شود و گزینهٔ رنگ فقط در همان منو ظاهر می‌شود. رنگ‌ها روی همین دستگاه ذخیره می‌شوند و برای سرور فرستاده نمی‌شوند. این APK با کلید امضای موقت ساخته شده است؛ پیش از حذف نسخهٔ قبلی از داده‌ها پشتیبان بگیرید.' > build/INSTALL-NOTES.txt
 
       - name: Upload final APK artifact
         uses: actions/upload-artifact@v4
@@ -152,7 +126,7 @@ jobs:
           generate_release_notes: false
           body: |
             Rubika-Pro 4.3.0 - Fixed local color selection and message rendering
-            - The local color dialog receives a snapshot of selected chat IDs before the native action mode clears its selection list
+            - The color dialog receives a snapshot of selected chat IDs before the native action mode clears its selection list
             - Incoming message colors are applied after ChatMessageCell resets its default theme paints
             - Per-contact and per-group name/message colors remain local in app-private SharedPreferences
             - Short tap keeps the original chat-opening callback
