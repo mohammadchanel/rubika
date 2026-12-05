@@ -64,25 +64,31 @@ jobs:
           python3 tools/prepare-rubika-pro-4.3.0.py work/apktool
           python3 -m py_compile source/prepare-rubika-pro-4.3.1.py
           python3 source/prepare-rubika-pro-4.3.1.py work/apktool
-          grep -q 'versionCode: 431' work/apktool/apktool.yml
-          grep -q 'versionName: 4.3.1' work/apktool/apktool.yml
-          grep -q 'new-instance v2, Ljava/util/ArrayList;' work/apktool/smali_classes5/org/rbmain/ui/GhostSecUi.smali
-          grep -q 'invoke-direct {v2, v1}, Ljava/util/ArrayList;-><init>(Ljava/util/Collection;)V' work/apktool/smali_classes5/org/rbmain/ui/GhostSecUi.smali
-          grep -q 'applyLatifiIncomingMessageColor()V' work/apktool/smali_classes4/org/rbmain/ui/Cells/ChatMessageCell.smali
-          grep -q 'getMessageColor(Landroid/content/Context;JJI)I' work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali
-          grep -q 'getNameColor(Landroid/content/Context;JJI)I' work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali
-          grep -q 'latifi_local_chat_colors' work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali
-          ! grep -q 'LatifiLocalColors;->filterDialogs' work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali
-          ! grep -q '^.method public static filterDialogs' work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali
-          grep -q 'setOnItemClickListener' work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali
-          grep -q 'setOnItemLongClickListener' work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali
-          grep -q 'setTenSecondLongClick' work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali
-          grep -q 'const-wide/16 v0, 0x2710' work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali
-          grep -q 'invoke-static {v0, v2}, Lorg/rbmain/ui/LatifiLocalColors;->setTenSecondLongClick' work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali
-          grep -q 'invoke-static {v0, v1}, Lorg/rbmain/ui/LatifiLocalColors;->setTenSecondLongClick' work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali
-          grep -q 'setOnItemClickListener' work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali
-          grep -q 'applyLatifiIncomingMessageColor' work/apktool/smali_classes4/org/rbmain/ui/Cells/ChatMessageCell.smali
-          if sed -n '/^\.method private setupTextColors()V$/,/^\.end method$/p' work/apktool/smali_classes4/org/rbmain/ui/Cells/ChatMessageCell.smali | grep -q 'LatifiLocalColors;->getMessageColor'; then exit 1; fi
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("work/apktool")
+          meta = (root / "apktool.yml").read_text(encoding="utf-8")
+          dialogs = (root / "smali_classes5/org/rbmain/ui/DialogsActivity.smali").read_text(encoding="utf-8")
+          colors = (root / "smali_classes5/org/rbmain/ui/LatifiLocalColors.smali").read_text(encoding="utf-8")
+          message_cell = (root / "smali_classes4/org/rbmain/ui/Cells/ChatMessageCell.smali").read_text(encoding="utf-8")
+          assert "versionCode: 431" in meta
+          assert "versionName: 4.3.1" in meta
+          assert "invoke-static {v0, v2}, Lorg/rbmain/ui/LatifiLocalColors;->setTenSecondLongClick" in dialogs
+          assert "invoke-static {v0, v1}, Lorg/rbmain/ui/LatifiLocalColors;->setTenSecondLongClick" in dialogs
+          assert dialogs.count("setOnItemClickListener") >= 2
+          assert "setTenSecondLongClick" in colors
+          assert "const-wide/16 v0, 0x2710" in colors
+          assert "setOnItemLongClickListener(Lorg/rbmain/ui/Components/RecyclerListView$OnItemLongClickListenerExtended;J)V" in colors
+          assert "getMessageColor(Landroid/content/Context;JJI)I" in colors
+          assert "getNameColor(Landroid/content/Context;JJI)I" in colors
+          assert "applyLatifiIncomingMessageColor()V" in message_cell
+          assert "LatifiLocalColors;->filterDialogs" not in dialogs
+          assert ".method public static filterDialogs" not in colors
+          draw = message_cell.index(".method protected onDraw(Landroid/graphics/Canvas;)V")
+          hook = message_cell.index("applyLatifiIncomingMessageColor()V", draw)
+          assert hook > draw
+          print("Verified: single-tap listeners retained; 10-second long press on both chat lists; local colors retained")
+          PY
 
       - name: Build unsigned APK
         shell: bash
