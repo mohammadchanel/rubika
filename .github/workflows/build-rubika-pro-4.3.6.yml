@@ -85,9 +85,14 @@ jobs:
           cp 'work/apktool/smali_classes4/org/rbmain/ui/ChatActivity$11.smali' build/diagnostics/
           cp work/apktool/smali_classes5/org/rbmain/ui/LatifiChatSettings.smali build/diagnostics/
           cp work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali build/diagnostics/
+          cp work/apktool/AndroidManifest.xml build/diagnostics/
+          cp work/apktool/res/mipmap-anydpi-v26/ic_launcher.xml build/diagnostics/
+          cp work/apktool/res/mipmap-anydpi-v26/ic_launcher_round.xml build/diagnostics/
+          cp work/apktool/res/mipmap/ic_launcher.png build/diagnostics/
           cp 'work/apktool/smali_classes4/org/rbmain/ui/Components/RecyclerListView$RecyclerListViewItemClickListener.smali' build/diagnostics/
           python3 - <<'PY'
           from pathlib import Path
+          import xml.etree.ElementTree as ET
 
           root = Path('work/apktool')
           dialogs_path = root / 'smali_classes5/org/rbmain/ui/DialogsActivity.smali'
@@ -100,6 +105,10 @@ jobs:
           chat_menu = (root / 'smali_classes4/org/rbmain/ui/ChatActivity$11.smali').read_text(encoding='utf-8')
           chat_settings = (root / 'smali_classes5/org/rbmain/ui/LatifiChatSettings.smali').read_text(encoding='utf-8')
           colors = (root / 'smali_classes5/org/rbmain/ui/LatifiLocalColors.smali').read_text(encoding='utf-8')
+          android_ns = '{http://schemas.android.com/apk/res/android}'
+          manifest = ET.parse(root / 'AndroidManifest.xml').getroot()
+          application = manifest.find('application')
+          launcher = next((item for item in application.findall('activity') if item.get(android_ns + 'name') == 'org.rbmain.ui.LaunchActivity'), None)
 
           def method_body(source, signature):
               start = source.find(signature)
@@ -109,6 +118,13 @@ jobs:
               return source[start:end]
 
           assert 'versionCode: 436' in meta and 'versionName: 4.3.6' in meta
+          assert application is not None
+          assert application.get(android_ns + 'icon') == '@mipmap/ic_launcher'
+          assert application.get(android_ns + 'roundIcon') == '@mipmap/ic_launcher_round'
+          assert launcher is not None and launcher.get(android_ns + 'icon') == '@mipmap/ic_launcher'
+          assert (root / 'res/mipmap/ic_launcher.png').is_file()
+          assert (root / 'res/mipmap-anydpi-v26/ic_launcher.xml').is_file()
+          assert (root / 'res/mipmap-anydpi-v26/ic_launcher_round.xml').is_file()
           assert dialogs.count('setOnItemClickListener(Lorg/rbmain/ui/Components/RecyclerListView$OnItemClickListenerExtended;)V') >= 2
           assert dialogs.count('setOnItemLongClickListener(Lorg/rbmain/ui/Components/RecyclerListView$OnItemLongClickListenerExtended;)V') >= 2
           assert 'setTenSecondLongClick' not in dialogs
@@ -138,6 +154,7 @@ jobs:
           assert 'addButton(Lorg/rbmain/ui/ActionBar/ActionBarMenu;)V' in chat_settings
           print('PASS: every ChatActivity adds Settings through an isolated helper without reusing its local registers.')
           print('PASS: the Settings button opens the existing per-chat color settings UI.')
+          print('PASS: application and main launcher activity both have valid original launcher icon resources.')
           PY
 
       - name: Build unsigned APK
@@ -174,6 +191,11 @@ jobs:
           zipalign -c 4 build/Rubika-Pro-4.3.6.apk
           aapt dump badging build/Rubika-Pro-4.3.6.apk | tee build/package-info.txt
           grep -q "package: name='plus.rutika.m' versionCode='436' versionName='4.3.6'" build/package-info.txt
+          grep -Eq "^application: label='Rubika-Pro' icon='res/mipmap[^']+'" build/package-info.txt
+          grep -Eq "^launchable-activity: name='org.rbmain.ui.LaunchActivity'.*icon='res/mipmap[^']+'" build/package-info.txt
+          unzip -l build/Rubika-Pro-4.3.6.apk | grep -q 'res/mipmap/ic_launcher.png'
+          unzip -l build/Rubika-Pro-4.3.6.apk | grep -q 'res/mipmap-anydpi-v26/ic_launcher.xml'
+          unzip -l build/Rubika-Pro-4.3.6.apk | grep -q 'res/mipmap-anydpi-v26/ic_launcher_round.xml'
           unzip -t build/Rubika-Pro-4.3.6.apk
           sha256sum build/Rubika-Pro-4.3.6.apk | tee build/SHA256SUMS.txt
           printf '%s\n' 'ساخته شده توسط محمد لطیفی' 'Latifi Development Team' > build/NOTICE.txt
@@ -192,6 +214,7 @@ jobs:
             set -euo pipefail
             adb install -r build/Rubika-Pro-4.3.6.apk
             adb shell pm path plus.rutika.m
+            adb shell cmd package resolve-activity --brief plus.rutika.m | grep -q 'org.rbmain.ui.LaunchActivity'
             adb shell dumpsys package plus.rutika.m | grep -E 'versionName=|versionCode='
 
       - name: Upload build artifact
