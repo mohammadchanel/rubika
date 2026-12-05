@@ -1,0 +1,185 @@
+name: Build Rubika-Pro 4.3.4
+
+'on':
+  push:
+    branches:
+      - rubika-pro-4.3.4
+    paths:
+      - '.github/workflows/build-rubika-pro-4.3.4.yml'
+      - 'source/**'
+      - 'docs/**'
+      - 'README.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rubika-pro-4.3.4-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Android build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT"
+          BUILD_TOOLS="$SDK_ROOT/build-tools/35.0.0"
+          if [ ! -x "$BUILD_TOOLS/apksigner" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
+            test -x "$SDKMANAGER"
+            "$SDKMANAGER" "build-tools;35.0.0"
+          fi
+          echo "$BUILD_TOOLS" >> "$GITHUB_PATH"
+
+      - name: Download and verify build inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tools input work build
+          curl -fL --retry 3 --retry-all-errors \
+            https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar \
+            -o tools/apktool.jar
+          curl -fL --retry 3 --retry-all-errors \
+            https://github.com/mohammadchanel/rubika/releases/download/v4.2.7/Rubika-Pro-4.2.7.apk \
+            -o input/base.apk
+          echo '22693fd4ada491f0f113180a29e4ecbc25d153aacfa589cd519cc737e19823ef  input/base.apk' | sha256sum -c -
+          base64 -d source/prepare-rubika-pro-4.3.0.py.gz.b64 | gzip -dc > tools/prepare-4.3.0.py
+          python3 -m py_compile tools/prepare-4.3.0.py source/prepare-rubika-pro-4.3.4.py
+
+      - name: Decode original APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -Xmx5g -jar tools/apktool.jar d -f input/base.apk -o work/apktool
+
+      - name: Apply open source patches and validate behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/prepare-4.3.0.py work/apktool
+          python3 source/prepare-rubika-pro-4.3.4.py work/apktool
+          mkdir -p build/diagnostics
+          cp work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali build/diagnostics/
+          cp 'work/apktool/smali_classes5/org/rbmain/ui/ChatActivity.smali' build/diagnostics/ 2>/dev/null || true
+          cp 'work/apktool/smali_classes5/org/rbmain/ui/ChatActivity*.smali' build/diagnostics/ 2>/dev/null || true
+          cp 'work/apktool/smali_classes4/org/rbmain/ui/Components/RecyclerListView$RecyclerListViewItemClickListener.smali' build/diagnostics/ 2>/dev/null || true
+          cp 'work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali' build/diagnostics/ 2>/dev/null || true
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path('work/apktool')
+          meta = (root / 'apktool.yml').read_text(encoding='utf-8')
+          dialogs = (root / 'smali_classes5/org/rbmain/ui/DialogsActivity.smali').read_text(encoding='utf-8')
+          main = (root / 'smali_classes5/org/rbmain/ui/DialogsActivity$11.smali').read_text(encoding='utf-8')
+          search = (root / 'smali_classes5/org/rbmain/ui/DialogsActivity$51.smali').read_text(encoding='utf-8')
+          touch = (root / 'smali_classes4/org/rbmain/ui/Components/RecyclerListView$RecyclerListViewItemClickListener.smali').read_text(encoding='utf-8')
+          timer = (root / 'smali_classes5/org/rbmain/ui/LatifiLongPress.smali').read_text(encoding='utf-8')
+          colors = (root / 'smali_classes5/org/rbmain/ui/LatifiLocalColors.smali').read_text(encoding='utf-8')
+          assert 'versionCode: 434' in meta and 'versionName: 4.3.4' in meta
+          assert 'setOnItemClickListener(Lorg/rbmain/ui/Components/RecyclerListView$OnItemClickListenerExtended;)V' in dialogs
+          assert dialogs.count('setOnItemLongClickListener(Lorg/rbmain/ui/Components/RecyclerListView$OnItemLongClickListenerExtended;)V') >= 2
+          assert 'setTenSecondLongClick' not in dialogs
+          assert 'access$20800' in main and 'access$20800' in search
+          assert 'LatifiLongPress;->' not in main and 'LatifiLongPress;->' not in search
+          assert 'LatifiLongPress;->onTouch' not in touch
+          assert 'const-wide/16 v6, 0x2710' in timer
+          assert 'Handler;->postDelayed(Ljava/lang/Runnable;J)Z' in timer
+          assert 'ACTION' not in timer
+          assert 'LatifiLocalColors;->show(Landroid/content/Context;Ljava/util/ArrayList;)V' in timer
+          assert 'show(Landroid/content/Context;Ljava/util/ArrayList;)V' in colors
+          print('PASS: native taps and preview callbacks are untouched; stationary 10-second timer is installed.')
+          PY
+
+      - name: Build unsigned APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -Xmx5g -jar tools/apktool.jar b -f work/apktool -o build/unsigned.apk
+
+      - name: Sign, inspect, and checksum APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SIGN_PASS="$(openssl rand -hex 32)"
+          keytool -genkeypair -noprompt \
+            -keystore build/temporary-ci-signing.jks \
+            -storepass "$SIGN_PASS" \
+            -keypass "$SIGN_PASS" \
+            -alias rubika-pro-ci \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname 'CN=Latifi Development Team, OU=Rubika-Pro, O=Latifi' \
+            >/dev/null 2>&1
+          zipalign -f 4 build/unsigned.apk build/aligned.apk
+          apksigner sign \
+            --ks build/temporary-ci-signing.jks \
+            --ks-key-alias rubika-pro-ci \
+            --ks-pass "pass:$SIGN_PASS" \
+            --key-pass "pass:$SIGN_PASS" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out build/Rubika-Pro-4.3.4.apk \
+            build/aligned.apk
+          apksigner verify --verbose --print-certs build/Rubika-Pro-4.3.4.apk
+          zipalign -c 4 build/Rubika-Pro-4.3.4.apk
+          aapt dump badging build/Rubika-Pro-4.3.4.apk | tee build/package-info.txt
+          grep -q "package: name='plus.rutika.m' versionCode='434' versionName='4.3.4'" build/package-info.txt
+          unzip -t build/Rubika-Pro-4.3.4.apk
+          sha256sum build/Rubika-Pro-4.3.4.apk | tee build/SHA256SUMS.txt
+          printf '%s\n' 'ساخته شده توسط محمد لطیفی' 'Latifi Development Team' > build/NOTICE.txt
+          printf '%s\n' 'این نسخه با کلید موقت CI امضا شده است. برای نصب روی نسخه‌ای با امضای متفاوت، ابتدا نسخه قبلی را حذف کنید. هر اجرای تازه CI کلید امضای تازه می‌سازد و نصب درجا بین خروجی‌های مختلف تضمین نمی‌شود.' > build/INSTALL-NOTES.txt
+          rm -f build/temporary-ci-signing.jks build/unsigned.apk build/aligned.apk
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rubika-Pro-4.3.4
+          path: |
+            build/Rubika-Pro-4.3.4.apk
+            build/SHA256SUMS.txt
+            build/NOTICE.txt
+            build/INSTALL-NOTES.txt
+            build/package-info.txt
+            build/diagnostics/**
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v4.3.4
+          target_commitish: rubika-pro-4.3.4
+          name: Rubika-Pro 4.3.4
+          prerelease: true
+          generate_release_notes: true
+          body: |
+            - Native single-tap chat opening is preserved.
+            - Original preview/long-press callbacks are not short-circuited.
+            - A separate stationary 10-second hold opens the local chat color picker.
+            - Releasing early or moving beyond touch slop cancels the timer.
+            - The readable patch source and build instructions are included in this branch.
+            - CI uses a temporary signing key; see INSTALL-NOTES.txt for the install/update limitation.
+            - Device interaction testing is still required.
+          files: |
+            build/Rubika-Pro-4.3.4.apk
+            build/SHA256SUMS.txt
+            build/NOTICE.txt
+            build/INSTALL-NOTES.txt
