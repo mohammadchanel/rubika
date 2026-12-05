@@ -1,0 +1,164 @@
+name: Build Rubika-Pro 4.2.7
+
+on:
+  push:
+    branches:
+      - rubika-pro-4.2.7
+    paths:
+      - .github/workflows/build-rubika-pro.yml
+      - source/prepare-rubika-pro-4.2.7.py.gz
+      - README.md
+      - LICENSE-LATIFI.md
+      - docs/**
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rubika-pro-4-2-7
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install build utilities
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v curl
+          command -v jq
+          command -v unzip
+          command -v openssl
+          SDK_ROOT="$(printenv ANDROID_HOME || printenv ANDROID_SDK_ROOT || echo /usr/local/lib/android/sdk)"
+          test -d "$SDK_ROOT"
+          BUILD_TOOLS="$SDK_ROOT/build-tools/35.0.0"
+          if [ ! -x "$BUILD_TOOLS/apksigner" ] || [ ! -x "$BUILD_TOOLS/zipalign" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
+            test -x "$SDKMANAGER"
+            "$SDKMANAGER" "build-tools;35.0.0"
+          fi
+          test -x "$BUILD_TOOLS/apksigner"
+          test -x "$BUILD_TOOLS/zipalign"
+          test -x "$BUILD_TOOLS/aapt"
+          echo "$BUILD_TOOLS" >> "$GITHUB_PATH"
+
+      - name: Download Apktool and original APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tools input work build
+          curl -fL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o tools/apktool.jar
+          curl -fL --retry 3 --retry-delay 2 https://github.com/mohammadchanel/rubika/releases/download/v4.1.1/rubika-plus-4.1.1.apk -o input/rubika-plus-4.1.1.apk
+          echo "2fb3b40a8c273bcd9c704ada87f49128ec53ab0720412f03f0fb189a12fcb5de  input/rubika-plus-4.1.1.apk" | sha256sum --check
+          gzip -dc source/prepare-rubika-pro-4.2.7.py.gz > tools/prepare-rubika-pro-4.2.7.py
+          python3 -m py_compile tools/prepare-rubika-pro-4.2.7.py
+
+      - name: Decode original APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar tools/apktool.jar d -f input/rubika-plus-4.1.1.apk -o work/apktool
+
+      - name: Apply Rubika-Pro patch and verify navigation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/prepare-rubika-pro-4.2.7.py work/apktool
+          grep -q 'versionCode: 427' work/apktool/apktool.yml
+          grep -q 'versionName: 4.2.7' work/apktool/apktool.yml
+          grep -q 'MainTabProTabListener' work/apktool/smali_classes3/ir/resaneh1/iptv/activity/MainTabFragment.smali
+          grep -q 'openMoreDestination(I)V' work/apktool/smali_classes3/ir/resaneh1/iptv/activity/MainTabFragment.smali
+          grep -q 'getRubinoFragment()' work/apktool/smali_classes3/ir/resaneh1/iptv/activity/MainTabFragment.smali
+          grep -q 'getVodFragment()' work/apktool/smali_classes3/ir/resaneh1/iptv/activity/MainTabFragment.smali
+          grep -q 'getExploreFragment(' work/apktool/smali_classes3/ir/resaneh1/iptv/activity/MainTabFragment.smali
+          grep -q 'getServiceFragmentNew()' work/apktool/smali_classes3/ir/resaneh1/iptv/activity/MainTabFragment.smali
+          grep -q 'getMyCurrentProfile()' work/apktool/smali_classes3/ir/resaneh1/iptv/activity/MainTabFragment.smali
+
+      - name: Build unsigned APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -Xmx5g -jar tools/apktool.jar b -f work/apktool -o build/Rubika-Pro-4.2.7-unsigned.apk
+          test -s build/Rubika-Pro-4.2.7-unsigned.apk
+
+      - name: Align, sign, and verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEY_PASS="$(openssl rand -hex 32)"
+          keytool -genkeypair -v \
+            -keystore build/rubika-pro-release.keystore \
+            -storepass "$KEY_PASS" -keypass "$KEY_PASS" \
+            -alias rubika-pro -keyalg RSA -keysize 3072 -validity 10000 \
+            -dname "CN=Rubika-Pro, OU=Latifi Development Team, O=Latifi, C=IR"
+          zipalign -f -v 4 build/Rubika-Pro-4.2.7-unsigned.apk build/Rubika-Pro-4.2.7-aligned.apk
+          apksigner sign \
+            --ks build/rubika-pro-release.keystore \
+            --ks-key-alias rubika-pro \
+            --ks-pass pass:"$KEY_PASS" \
+            --key-pass pass:"$KEY_PASS" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out build/Rubika-Pro-4.2.7.apk \
+            build/Rubika-Pro-4.2.7-aligned.apk
+          apksigner verify --verbose --print-certs build/Rubika-Pro-4.2.7.apk
+          zipalign -c -v 4 build/Rubika-Pro-4.2.7.apk
+          aapt dump badging build/Rubika-Pro-4.2.7.apk | tee build/APK-PACKAGE-INFO.txt
+          grep -q "package: name='plus.rutika.m' versionCode='427' versionName='4.2.7'" build/APK-PACKAGE-INFO.txt
+          aapt dump resources build/Rubika-Pro-4.2.7.apk > build/APK-RESOURCES.txt
+          unzip -t build/Rubika-Pro-4.2.7.apk
+          sha256sum build/Rubika-Pro-4.2.7.apk | tee build/SHA256SUMS.txt
+          printf '%s\n' "ساخته شده توسط محمد لطیفی" "Latifi Development Team" > build/NOTICE.txt
+          printf '%s\n' "این APK با کلید موقت جدید امضا شده است. برای نصب روی نسخه‌ای با امضای متفاوت، ابتدا از داده‌ها پشتیبان بگیرید؛ حذف نسخهٔ قبلی ممکن است داده‌های محلی را پاک کند." > build/INSTALL-NOTES.txt
+
+      - name: Upload final APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rubika-Pro-4.2.7
+          path: |
+            build/Rubika-Pro-4.2.7.apk
+            build/SHA256SUMS.txt
+            build/INSTALL-NOTES.txt
+            build/NOTICE.txt
+            build/APK-PACKAGE-INFO.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish Rubika-Pro release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v4.2.7
+          target_commitish: rubika-pro-4.2.7
+          name: Rubika-Pro 4.2.7
+          prerelease: true
+          draft: false
+          generate_release_notes: false
+          body: |
+            Rubika-Pro 4.2.7
+            - Floating rounded glass navigation
+            - Chats, Contacts, Settings, Profile, and More
+            - Video, Explore, Rubino, Services, and Call History remain accessible
+            - Profile initialization is guarded until profile data is ready
+            - Built from verified original Rubika Plus 4.1.1 package
+            - The source-available Latifi patch and documentation are in the rubika-pro-4.2.7 branch
+            - This build is not device-tested
+            - Signing uses a temporary key; see INSTALL-NOTES.txt
+          files: |
+            build/Rubika-Pro-4.2.7.apk
+            build/SHA256SUMS.txt
+            build/INSTALL-NOTES.txt
+            build/NOTICE.txt
+          fail_on_unmatched_files: true
