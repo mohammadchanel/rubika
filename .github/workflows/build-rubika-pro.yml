@@ -78,7 +78,7 @@ jobs:
           python3 tools/prepare-rubika-pro-4.2.7.py work/apktool
           grep -q 'versionCode: 427' work/apktool/apktool.yml
           grep -q 'versionName: 4.2.7' work/apktool/apktool.yml
-          grep -q 'MainTabProTabListener' work/apktool/smali_classes3/ir/resaneh1/iptv/activity/MainTabFragment.smali
+          grep -q 'selectMainTab(I)V' 'work/apktool/smali_classes3/ir/resaneh1/iptv/activity/MainTabFragment$4.smali'
           grep -q 'openMoreDestination(I)V' work/apktool/smali_classes3/ir/resaneh1/iptv/activity/MainTabFragment.smali
           grep -q 'getRubinoFragment()' work/apktool/smali_classes3/ir/resaneh1/iptv/activity/MainTabFragment.smali
           grep -q 'getVodFragment()' work/apktool/smali_classes3/ir/resaneh1/iptv/activity/MainTabFragment.smali
