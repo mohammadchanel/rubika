@@ -47,7 +47,7 @@ jobs:
           mkdir -p tools input work build
           curl -fL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o tools/apktool.jar
           curl -fL --retry 3 --retry-delay 2 https://github.com/mohammadchanel/rubika/releases/download/v4.2.7/Rubika-Pro-4.2.7.apk -o input/Rubika-Pro-4.2.7.apk
-          echo "410275b392bfdee60efe3bdb78884e0aff7e72871c2a8de301ec8aa51ee7a3e2  input/Rubika-Pro-4.2.7.apk" | sha256sum --check
+          echo "22693fd4ada491f0f113180a29e4ecbc25d153aacfa589cd519cc737e19823ef  input/Rubika-Pro-4.2.7.apk" | sha256sum --check
           base64 --decode source/prepare-rubika-pro-4.3.0.py.gz.b64 | gzip -dc > tools/prepare-rubika-pro-4.3.0.py
           python3 -m py_compile tools/prepare-rubika-pro-4.3.0.py
 
