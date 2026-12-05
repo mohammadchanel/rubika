@@ -6,7 +6,7 @@ on:
       - rubika-pro-4.2.9
     paths:
       - .github/workflows/build-rubika-pro-4.2.9.yml
-      - source/prepare-rubika-pro-4.2.9.py.gz.b64
+      - source/prepare-rubika-pro-4.2.8.py.gz.b64
       - docs/FEATURES-4.2.9.md
       - docs/INSTALL-4.2.9.md
   workflow_dispatch:
@@ -60,7 +60,34 @@ jobs:
           curl -fL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o tools/apktool.jar
           curl -fL --retry 3 --retry-delay 2 https://github.com/mohammadchanel/rubika/releases/download/v4.2.7/Rubika-Pro-4.2.7.apk -o input/Rubika-Pro-4.2.7.apk
           echo "22693fd4ada491f0f113180a29e4ecbc25d153aacfa589cd519cc737e19823ef  input/Rubika-Pro-4.2.7.apk" | sha256sum --check
-          base64 --decode source/prepare-rubika-pro-4.2.9.py.gz.b64 | gzip -dc > tools/prepare-rubika-pro-4.2.9.py
+          base64 --decode source/prepare-rubika-pro-4.2.8.py.gz.b64 | gzip -dc > tools/prepare-rubika-pro-4.2.8.py
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("tools/prepare-rubika-pro-4.2.8.py")
+          s = p.read_text(encoding="utf-8")
+          s = s.replace('VERSION_NAME = "4.2.8"', 'VERSION_NAME = "4.2.9"')
+          s = s.replace('VERSION_CODE = 428', 'VERSION_CODE = 429')
+          start = s.index("# 2) Extend central dialog-list filter.")
+          end = s.index("# 3) Add the local color option", start)
+          section = '''# 2) Keep the original dialog-list implementation unchanged.
+          p = require_file("smali_classes5/org/rbmain/ui/DialogsActivity.smali")
+          s = p.read_text(encoding="utf-8")
+          if "LatifiLocalColors;->filterDialogs" in s:
+              raise RuntimeError("Unexpected custom dialog filter in the base APK")
+          p.write_text(s, encoding="utf-8")
+
+          '''
+          s = s[:start] + section + s[end:]
+          filter_start = s.find(".method public static filterDialogs(Ljava/util/ArrayList;II)Ljava/util/ArrayList;")
+          if filter_start >= 0:
+              filter_end = s.index(".end method", filter_start) + len(".end method")
+              s = s[:filter_start] + s[filter_end:]
+          s = s.replace("Usage: prepare-rubika-pro-4.2.8.py", "Usage: prepare-rubika-pro-4.2.9.py")
+          s = s.replace("Prepared Rubika-Pro 4.2.8 local privacy/color patch", "Prepared Rubika-Pro 4.2.9 local privacy/color patch")
+          s = s.replace("Ads are filtered only from the displayed dialog list", "Original advertisement rows remain visible")
+          s = s.replace("Empty/no-name draft-only ghost rows are filtered from display", "Original nameless and draft-only rows remain visible")
+          Path("tools/prepare-rubika-pro-4.2.9.py").write_text(s, encoding="utf-8")
+          PY
           python3 -m py_compile tools/prepare-rubika-pro-4.2.9.py
 
       - name: Decode 4.2.7 base
