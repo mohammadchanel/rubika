@@ -47,3 +47,12 @@ python3 -m py_compile prepare-rubika-pro-4.2.7.py
 - [شرح امکانات 4.2.8](docs/FEATURES-4.2.8.md)
 - [راهنمای نصب 4.2.8](docs/INSTALL-4.2.8.md)
 - [گردش‌کار ساخت](.github/workflows/build-rubika-pro-4.2.8.yml)
+
+
+## Rubika-Pro 4.2.9
+
+نسخهٔ اصلاحی برای بازگرداندن رفتار اصلی فهرست گفتگوها؛ تبلیغات و ردیف‌های بدون نام/پیش‌نویس دوباره نمایش داده می‌شوند و تنظیم رنگ محلی حفظ می‌شود.
+
+- [تغییرات 4.2.9](docs/FEATURES-4.2.9.md)
+- [راهنمای نصب 4.2.9](docs/INSTALL-4.2.9.md)
+- [گردش‌کار ساخت 4.2.9](.github/workflows/build-rubika-pro-4.2.9.yml)
