@@ -58,8 +58,8 @@ jobs:
           set -euo pipefail
           mkdir -p tools input work build
           curl -fL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o tools/apktool.jar
-          curl -fL --retry 3 --retry-delay 2 https://github.com/mohammadchanel/rubika/releases/download/v4.2.8/Rubika-Pro-4.2.8.apk -o input/Rubika-Pro-4.2.8.apk
-          echo "22693fd4ada491f0f113180a29e4ecbc25d153aacfa589cd519cc737e19823ef  input/Rubika-Pro-4.2.8.apk" | sha256sum --check
+          curl -fL --retry 3 --retry-delay 2 https://github.com/mohammadchanel/rubika/releases/download/v4.2.7/Rubika-Pro-4.2.7.apk -o input/Rubika-Pro-4.2.7.apk
+          echo "22693fd4ada491f0f113180a29e4ecbc25d153aacfa589cd519cc737e19823ef  input/Rubika-Pro-4.2.7.apk" | sha256sum --check
           base64 --decode source/prepare-rubika-pro-4.2.9.py.gz.b64 | gzip -dc > tools/prepare-rubika-pro-4.2.9.py
           python3 -m py_compile tools/prepare-rubika-pro-4.2.9.py
 
@@ -67,7 +67,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          java -jar tools/apktool.jar d -f input/Rubika-Pro-4.2.8.apk -o work/apktool
+          java -jar tools/apktool.jar d -f input/Rubika-Pro-4.2.7.apk -o work/apktool
 
       - name: Apply private local patch and check expected methods
         shell: bash
