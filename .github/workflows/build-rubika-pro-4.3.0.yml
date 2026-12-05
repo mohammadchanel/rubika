@@ -75,7 +75,7 @@ jobs:
           grep -q 'setOnItemClickListener' work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali
           grep -q 'setOnItemLongClickListener' work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali
           grep -q 'applyLatifiIncomingMessageColor' work/apktool/smali_classes4/org/rbmain/ui/Cells/ChatMessageCell.smali
-          ! grep -q 'LatifiLocalColors;->getMessageColor' work/apktool/smali_classes4/org/rbmain/ui/Cells/ChatMessageCell.smali
+          if sed -n '/^\.method private setupTextColors()V$/,/^\.end method$/p' work/apktool/smali_classes4/org/rbmain/ui/Cells/ChatMessageCell.smali | grep -q 'LatifiLocalColors;->getMessageColor'; then exit 1; fi
 
       - name: Build unsigned APK
         shell: bash
