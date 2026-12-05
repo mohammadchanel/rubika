@@ -109,4 +109,4 @@ if "getDialogId()J" not in cell:
     raise RuntimeError("DialogCell dialog ID accessor is missing")
 
 
-print("Prepared Rubika-Pro 4.3.4: native RecyclerView tap dispatch is left completely untouched; local color picker source is preserved.
+print("Prepared Rubika-Pro 4.3.4: native RecyclerView tap dispatch is left completely untouched; local color picker source is preserved.")
