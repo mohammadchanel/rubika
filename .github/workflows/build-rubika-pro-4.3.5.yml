@@ -64,7 +64,7 @@ jobs:
             -o input/base.apk
           echo '22693fd4ada491f0f113180a29e4ecbc25d153aacfa589cd519cc737e19823ef  input/base.apk' | sha256sum -c -
           base64 -d source/prepare-rubika-pro-4.3.0.py.gz.b64 | gzip -dc > tools/prepare-4.3.0.py
-          python3 -m py_compile tools/prepare-4.3.0.py source/prepare-rubika-pro-4.3.5.py
+          python3 -m py_compile tools/prepare-4.3.0.py source/prepare-rubika-pro-4.3.4.py source/prepare-rubika-pro-4.3.5.py
 
       - name: Decode original APK
         shell: bash
@@ -171,7 +171,7 @@ jobs:
           apksigner verify --verbose --print-certs build/Rubika-Pro-4.3.5.apk
           zipalign -c 4 build/Rubika-Pro-4.3.5.apk
           aapt dump badging build/Rubika-Pro-4.3.5.apk | tee build/package-info.txt
-          grep -q "package: name='plus.rutika.m' versionCode='434' versionName='4.3.5'" build/package-info.txt
+          grep -q "package: name='plus.rutika.m' versionCode='435' versionName='4.3.5'" build/package-info.txt
           unzip -t build/Rubika-Pro-4.3.5.apk
           sha256sum build/Rubika-Pro-4.3.5.apk | tee build/SHA256SUMS.txt
           printf '%s\n' 'ساخته شده توسط محمد لطیفی' 'Latifi Development Team' > build/NOTICE.txt
@@ -202,8 +202,8 @@ jobs:
           body: |
             - Native single-tap chat opening is preserved.
             - Original preview/long-press callbacks are not short-circuited.
-            - A separate stationary 10-second hold opens the local chat color picker.
-            - Releasing early or moving beyond touch slop cancels the timer.
+            - A Settings button is visible in each conversation toolbar.
+            - The Settings button opens the existing custom color settings for the current conversation only.
             - The readable patch source and build instructions are included in this branch.
             - CI uses a temporary signing key; see INSTALL-NOTES.txt for the install/update limitation.
             - Device interaction testing is still required.
