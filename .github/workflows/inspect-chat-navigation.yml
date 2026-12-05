@@ -32,73 +32,56 @@ jobs:
           java -Xmx5g -jar tools/apktool.jar d -f input/base.apk -o work/apktool
           python3 tools/prepare-4.3.0.py work/apktool
           python3 source/prepare-rubika-pro-4.3.4.py work/apktool
-      - name: Dump exact callback and toolbar method bodies
-        shell: bash
+      - name: Dump precise click and action-bar dispatch
         run: |
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import re
-          root = Path('work/apktool')
-          ui4 = root / 'smali_classes4/org/rbmain/ui'
-          ui5 = root / 'smali_classes5/org/rbmain/ui'
+          root=Path('work/apktool')
           def dump_method(path, signature):
               if not path.exists():
-                  print(f'MISSING FILE: {path}')
+                  print(f'MISSING {path}')
                   return
-              lines = path.read_text(errors='replace').splitlines()
-              for i,line in enumerate(lines):
+              ls=path.read_text(errors='replace').splitlines()
+              for i,line in enumerate(ls):
                   if line.startswith('.method') and signature in line:
                       j=i+1
-                      while j<len(lines) and lines[j].strip()!='.end method':
-                          j+=1
+                      while j<len(ls) and ls[j].strip()!='.end method': j+=1
                       print(f'--- {path.name}:{i+1} {line} ---')
-                      print('\n'.join(f'{k+1}: {lines[k]}' for k in range(i,min(j+1,len(lines)))))
+                      print('\\n'.join(f'{k+1}: {ls[k]}' for k in range(i,min(j+1,len(ls)))))
                       return
-              print(f'METHOD NOT FOUND: {path.name} {signature}')
-          print('===== NORMAL SINGLE-TAP CALLBACK: MAIN LIST =====')
-          dump_method(ui5/'DialogsActivity$$ExternalSyntheticLambda17.smali','onItemClick(Landroid/view/View;IFF)V')
-          print('===== NORMAL SINGLE-TAP CALLBACK: SEARCH LIST =====')
-          dump_method(ui5/'DialogsActivity$$ExternalSyntheticLambda40.smali','onItemClick(Landroid/view/View;IFF)V')
-          print('===== CLICK BRIDGE METHODS: DIALOGSACTIVITY =====')
-          p=ui5/'DialogsActivity.smali'
-          lines=p.read_text(errors='replace').splitlines()
-          for i,line in enumerate(lines):
-              if line.startswith('.method') and ('$r8$lambda$GMA_YGPh' in line or '$r8$lambda$JhOJxu' in line or 'openChat' in line.lower()):
-                  j=i+1
-                  while j<len(lines) and lines[j].strip()!='.end method': j+=1
-                  print(f'--- DialogsActivity.smali:{i+1} {line} ---')
-                  print('\n'.join(f'{k+1}: {lines[k]}' for k in range(i,min(j+1,len(lines)))))
-          print('===== CHATACTIVITY FIELDS / MENU METHODS / DIALOG ID =====')
+              print(f'METHOD MISSING: {path.name} {signature}')
+          ui5=root/'smali_classes5/org/rbmain/ui'
+          ui4=root/'smali_classes4/org/rbmain/ui'
+          d=ui5/'DialogsActivity.smali'
+          dump_method(d,'lambda$createView$9(Lorg/rbmain/ui/DialogsActivity$ViewPage;Landroid/view/View;IFF)V')
+          dump_method(d,'lambda$createSearchViewPager$84(Landroid/view/View;IFF)V')
+          print('===== CHAT ACTIVITY ACTIONBAR CALLBACK WIRING =====')
           p=ui4/'ChatActivity.smali'
-          lines=p.read_text(errors='replace').splitlines()
-          for i,line in enumerate(lines):
-              if line.startswith('.field') and any(x in line.lower() for x in ['dialogid','dialog_id','chatid','currentencryptedchat','currentuser']):
-                  print(f'FIELD {i+1}: {line}')
-              if line.startswith('.method') and any(x in line.lower() for x in ['onitemclick(i)', 'onmenuitemclick', 'createview(', 'createmenu(', 'onfragmentcreate']):
-                  print(f'METHOD {i+1}: {line}')
-              if 'setActionBarMenuOnItemClick' in line or 'ActionBarMenuOnItemClick' in line or 'getDialogId()J' in line:
-                  print(f'REFERENCE {i+1}: {line}')
-          for signature in ['onItemClick(I)V','onMenuItemClick(I)V','createView(Landroid/content/Context;)Landroid/view/View;']:
-              dump_method(p,signature)
-          print('===== CHAT-ACTIVITY VIEW/MENU CONSTRUCTION AROUND FIRST ACTIONBAR MENU =====')
-          anchors=[i for i,line in enumerate(lines) if 'ActionBar;->createMenu()' in line]
-          for i in anchors[:3]:
-              print(f'--- ChatActivity around {i+1} ---')
-              print('\n'.join(f'{k+1}: {lines[k]}' for k in range(max(0,i-35),min(len(lines),i+120))))
-          print('===== ACTIONBAR CLICK LISTENER INNER CLASSES =====')
-          for p in sorted(ui4.glob('ChatActivity$*.smali')):
+          ls=p.read_text(errors='replace').splitlines()
+          for i,line in enumerate(ls):
+              if 'setActionBarMenuOnItemClick' in line:
+                  print('\\n'.join(f'{k+1}: {ls[k]}' for k in range(max(0,i-24),min(len(ls),i+12))))
+          print('===== CLASSES IMPLEMENTING ACTIONBAR MENU CLICK =====')
+          for p in root.glob('smali_classes*/*.smali'):
+              pass
+          for p in root.glob('smali_classes*/*/**/*.smali'):
               data=p.read_text(errors='replace')
-              if 'ActionBarMenuOnItemClick' in data or '.method public onItemClick(I)V' in data:
-                  print(f'--- {p.name} ---')
-                  ls=data.splitlines()
-                  for i,line in enumerate(ls):
-                      if line.startswith('.class') or line.startswith('.implements') or line.startswith('.method') or 'onItemClick' in line or 'LatifiLocalColors' in line:
-                          print(f'{i+1}: {line}')
-                          if line.startswith('.method public onItemClick'):
-                              j=i+1
-                              while j<len(ls) and ls[j].strip()!='.end method': j+=1
-                              print('\n'.join(f'{k+1}: {ls[k]}' for k in range(i,min(j+1,len(ls)))))
+              if 'ActionBar$ActionBarMenuOnItemClick' in data or 'ActionBarMenuOnItemClick' in data or '.method public onItemClick(I)V' in data and p.name.startswith('ChatActivity'):
+                  lines=data.splitlines()
+                  relevant = 'ActionBarMenuOnItemClick' in data or '.method public onItemClick(I)V' in data
+                  if not relevant:
+                      continue
+                  print(f'--- {p} ---')
+                  for n,line in enumerate(lines):
+                      if line.startswith('.class') or line.startswith('.implements') or line.startswith('.method public onItemClick(I)V') or 'ActionBarMenuOnItemClick' in line:
+                          print(f'{n+1}: {line}')
+                          if line.startswith('.method public onItemClick(I)V'):
+                              j=n+1
+                              while j<len(lines) and lines[j].strip()!='.end method': j+=1
+                              print('\\n'.join(f'{k+1}: {lines[k]}' for k in range(n,min(j+1,len(lines)))))
+          print('===== CHAT ACTIVITY DIALOG ACCESSOR =====')
+          dump_method(p if False else ui4/'ChatActivity.smali','getDialogId()J')
           print('===== ACTIONBAR MENU API =====')
           p=root/'smali_classes4/org/rbmain/ui/ActionBar/ActionBarMenu.smali'
           for i,line in enumerate(p.read_text(errors='replace').splitlines(),1):
