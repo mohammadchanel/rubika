@@ -1,0 +1,161 @@
+name: Build Rubika-Pro 4.2.8
+
+on:
+  push:
+    branches:
+      - rubika-pro-4.2.8
+    paths:
+      - .github/workflows/build-rubika-pro-4.2.8.yml
+      - source/prepare-rubika-pro-4.2.8.py.gz.b64
+      - docs/FEATURES-4.2.8.md
+      - docs/INSTALL-4.2.8.md
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rubika-pro-4-2-8
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android build utilities
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v curl
+          command -v unzip
+          command -v openssl
+          SDK_ROOT="$(printenv ANDROID_HOME || printenv ANDROID_SDK_ROOT || echo /usr/local/lib/android/sdk)"
+          test -d "$SDK_ROOT"
+          BUILD_TOOLS="$SDK_ROOT/build-tools/35.0.0"
+          if [ ! -x "$BUILD_TOOLS/apksigner" ] || [ ! -x "$BUILD_TOOLS/zipalign" ] || [ ! -x "$BUILD_TOOLS/aapt" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
+            test -x "$SDKMANAGER"
+            "$SDKMANAGER" "build-tools;35.0.0"
+          fi
+          test -x "$BUILD_TOOLS/apksigner"
+          test -x "$BUILD_TOOLS/zipalign"
+          test -x "$BUILD_TOOLS/aapt"
+          echo "$BUILD_TOOLS" >> "$GITHUB_PATH"
+
+      - name: Download verified 4.2.7 APK and Apktool
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tools input work build
+          curl -fL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o tools/apktool.jar
+          curl -fL --retry 3 --retry-delay 2 https://github.com/mohammadchanel/rubika/releases/download/v4.2.7/Rubika-Pro-4.2.7.apk -o input/Rubika-Pro-4.2.7.apk
+          echo "410275b392bfdee60efe3bdb78884e0aff7e72871c2a8de301ec8aa51ee7a3e2  input/Rubika-Pro-4.2.7.apk" | sha256sum --check
+          base64 --decode source/prepare-rubika-pro-4.2.8.py.gz.b64 | gzip -dc > tools/prepare-rubika-pro-4.2.8.py
+          python3 -m py_compile tools/prepare-rubika-pro-4.2.8.py
+
+      - name: Decode 4.2.7 base
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar tools/apktool.jar d -f input/Rubika-Pro-4.2.7.apk -o work/apktool
+
+      - name: Apply private local patch and check expected methods
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/prepare-rubika-pro-4.2.8.py work/apktool
+          grep -q 'versionCode: 428' work/apktool/apktool.yml
+          grep -q 'versionName: 4.2.8' work/apktool/apktool.yml
+          grep -q 'getMessageColor(Landroid/content/Context;JJI)I' work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali
+          grep -q 'getNameColor(Landroid/content/Context;JJI)I' work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali
+          grep -q 'TL_dialogAd' work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali
+          grep -q 'latifi_local_chat_colors' work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali
+          grep -q 'getMessageColor' work/apktool/smali_classes4/org/rbmain/ui/Cells/ChatMessageCell.smali
+          grep -q 'getNameColor' work/apktool/smali_classes4/org/rbmain/ui/Cells/ChatMessageCell.smali
+
+      - name: Build unsigned APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -Xmx5g -jar tools/apktool.jar b -f work/apktool -o build/Rubika-Pro-4.2.8-unsigned.apk
+          test -s build/Rubika-Pro-4.2.8-unsigned.apk
+
+      - name: Align, sign, verify and inspect
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEY_PASS="$(openssl rand -hex 32)"
+          keytool -genkeypair -v \
+            -keystore build/rubika-pro-4.2.8.keystore \
+            -storepass "$KEY_PASS" -keypass "$KEY_PASS" \
+            -alias rubika-pro -keyalg RSA -keysize 3072 -validity 10000 \
+            -dname "CN=Rubika-Pro, OU=Latifi Development Team, O=Latifi, C=IR"
+          zipalign -f -v 4 build/Rubika-Pro-4.2.8-unsigned.apk build/Rubika-Pro-4.2.8-aligned.apk
+          apksigner sign \
+            --ks build/rubika-pro-4.2.8.keystore \
+            --ks-key-alias rubika-pro \
+            --ks-pass pass:"$KEY_PASS" \
+            --key-pass pass:"$KEY_PASS" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out build/Rubika-Pro-4.2.8.apk \
+            build/Rubika-Pro-4.2.8-aligned.apk
+          apksigner verify --verbose --print-certs build/Rubika-Pro-4.2.8.apk
+          zipalign -c -v 4 build/Rubika-Pro-4.2.8.apk
+          aapt dump badging build/Rubika-Pro-4.2.8.apk | tee build/APK-PACKAGE-INFO.txt
+          grep -q "package: name='plus.rutika.m' versionCode='428' versionName='4.2.8'" build/APK-PACKAGE-INFO.txt
+          aapt dump resources build/Rubika-Pro-4.2.8.apk > build/APK-RESOURCES.txt
+          unzip -t build/Rubika-Pro-4.2.8.apk
+          sha256sum build/Rubika-Pro-4.2.8.apk | tee build/SHA256SUMS.txt
+          printf '%s\n' "ساخته شده توسط محمد لطیفی" "Latifi Development Team" > build/NOTICE.txt
+          printf '%s\n' "همهٔ تنظیمات رنگ‌بندی در حافظهٔ خصوصی همین برنامه ذخیره می‌شوند و برای اشخاص دیگر یا سرور ارسال نمی‌شوند. این APK با کلید امضای موقت ساخته شده است؛ پیش از حذف نسخهٔ قبلی از داده‌ها پشتیبان بگیرید." > build/INSTALL-NOTES.txt
+
+      - name: Upload final APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rubika-Pro-4.2.8
+          path: |
+            build/Rubika-Pro-4.2.8.apk
+            build/SHA256SUMS.txt
+            build/INSTALL-NOTES.txt
+            build/NOTICE.txt
+            build/APK-PACKAGE-INFO.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish Rubika-Pro release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v4.2.8
+          target_commitish: rubika-pro-4.2.8
+          name: Rubika-Pro 4.2.8
+          prerelease: true
+          draft: false
+          generate_release_notes: false
+          body: |
+            Rubika-Pro 4.2.8 - Personal local customization
+            - Hides advertisement dialog rows from the visible list only
+            - Hides only nameless, no-history draft/ghost rows; real conversations and Saved Messages remain
+            - Adds local per-contact/per-group colors for names and incoming message text
+            - Sender-specific color overrides group color in group messages
+            - Settings stored in app-private SharedPreferences; no new server/API/network requests
+            - Built from verified Rubika-Pro 4.2.7 APK
+            - Not device-tested
+            - New temporary signing key; review INSTALL-NOTES.txt
+          files: |
+            build/Rubika-Pro-4.2.8.apk
+            build/SHA256SUMS.txt
+            build/INSTALL-NOTES.txt
+            build/NOTICE.txt
+          fail_on_unmatched_files: true
