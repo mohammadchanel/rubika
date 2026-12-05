@@ -1,0 +1,151 @@
+name: Build Rubika-Pro 4.3.1
+
+'on':
+  push:
+    branches:
+      - rubika-pro-4.3.1
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android build utilities
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="$(printenv ANDROID_HOME || printenv ANDROID_SDK_ROOT || echo /usr/local/lib/android/sdk)"
+          test -d "$SDK_ROOT"
+          BUILD_TOOLS="$SDK_ROOT/build-tools/35.0.0"
+          if [ ! -x "$BUILD_TOOLS/apksigner" ] || [ ! -x "$BUILD_TOOLS/zipalign" ] || [ ! -x "$BUILD_TOOLS/aapt" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
+            test -x "$SDKMANAGER"
+            "$SDKMANAGER" "build-tools;35.0.0"
+          fi
+          test -x "$BUILD_TOOLS/apksigner"
+          test -x "$BUILD_TOOLS/zipalign"
+          test -x "$BUILD_TOOLS/aapt"
+          echo "$BUILD_TOOLS" >> "$GITHUB_PATH"
+
+      - name: Download verified base and tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tools input work build
+          curl -fL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o tools/apktool.jar
+          curl -fL --retry 3 --retry-delay 2 https://github.com/mohammadchanel/rubika/releases/download/v4.2.7/Rubika-Pro-4.2.7.apk -o input/Rubika-Pro-4.2.7.apk
+          echo "22693fd4ada491f0f113180a29e4ecbc25d153aacfa589cd519cc737e19823ef  input/Rubika-Pro-4.2.7.apk" | sha256sum --check
+          base64 --decode source/prepare-rubika-pro-4.3.0.py.gz.b64 | gzip -dc > tools/prepare-rubika-pro-4.3.0.py
+          python3 -m py_compile tools/prepare-rubika-pro-4.3.0.py
+
+      - name: Decode base APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -Xmx5g -jar tools/apktool.jar d -f input/Rubika-Pro-4.2.7.apk -o work/apktool
+
+      - name: Apply patch and verify tap/color hooks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/prepare-rubika-pro-4.3.0.py work/apktool
+          python3 -m py_compile source/prepare-rubika-pro-4.3.1.py
+          python3 source/prepare-rubika-pro-4.3.1.py work/apktool
+          grep -q 'versionCode: 431' work/apktool/apktool.yml
+          grep -q 'versionName: 4.3.1' work/apktool/apktool.yml
+          grep -q 'new-instance v2, Ljava/util/ArrayList;' work/apktool/smali_classes5/org/rbmain/ui/GhostSecUi.smali
+          grep -q 'invoke-direct {v2, v1}, Ljava/util/ArrayList;-><init>(Ljava/util/Collection;)V' work/apktool/smali_classes5/org/rbmain/ui/GhostSecUi.smali
+          grep -q 'applyLatifiIncomingMessageColor()V' work/apktool/smali_classes4/org/rbmain/ui/Cells/ChatMessageCell.smali
+          grep -q 'getMessageColor(Landroid/content/Context;JJI)I' work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali
+          grep -q 'getNameColor(Landroid/content/Context;JJI)I' work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali
+          grep -q 'latifi_local_chat_colors' work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali
+          ! grep -q 'LatifiLocalColors;->filterDialogs' work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali
+          ! grep -q '^.method public static filterDialogs' work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali
+          grep -q 'setOnItemClickListener' work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali
+          grep -q 'setOnItemLongClickListener' work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali
+          grep -q 'setTenSecondLongClick' work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali
+          grep -q 'const-wide/16 v0, 0x2710' work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali
+          grep -q 'invoke-static {v0, v2}, Lorg/rbmain/ui/LatifiLocalColors;->setTenSecondLongClick' work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali
+          grep -q 'invoke-static {v0, v1}, Lorg/rbmain/ui/LatifiLocalColors;->setTenSecondLongClick' work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali
+          grep -q 'setOnItemClickListener' work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali
+          grep -q 'applyLatifiIncomingMessageColor' work/apktool/smali_classes4/org/rbmain/ui/Cells/ChatMessageCell.smali
+          if sed -n '/^\.method private setupTextColors()V$/,/^\.end method$/p' work/apktool/smali_classes4/org/rbmain/ui/Cells/ChatMessageCell.smali | grep -q 'LatifiLocalColors;->getMessageColor'; then exit 1; fi
+
+      - name: Build unsigned APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -Xmx5g -jar tools/apktool.jar b -f work/apktool -o build/Rubika-Pro-4.3.1-unsigned.apk
+          test -s build/Rubika-Pro-4.3.1-unsigned.apk
+
+      - name: Align, sign, verify and inspect
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEY_PASS="$(openssl rand -hex 32)"
+          keytool -genkeypair -v -keystore build/rubika-pro-4.3.1.keystore -storepass "$KEY_PASS" -keypass "$KEY_PASS" -alias rubika-pro -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Rubika-Pro, OU=Latifi Development Team, O=Latifi, C=IR"
+          zipalign -f -v 4 build/Rubika-Pro-4.3.1-unsigned.apk build/Rubika-Pro-4.3.1-aligned.apk
+          apksigner sign --ks build/rubika-pro-4.3.1.keystore --ks-key-alias rubika-pro --ks-pass pass:"$KEY_PASS" --key-pass pass:"$KEY_PASS" --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out build/Rubika-Pro-4.3.1.apk build/Rubika-Pro-4.3.1-aligned.apk
+          apksigner verify --verbose --print-certs build/Rubika-Pro-4.3.1.apk
+          zipalign -c -v 4 build/Rubika-Pro-4.3.1.apk
+          aapt dump badging build/Rubika-Pro-4.3.1.apk | tee build/APK-PACKAGE-INFO.txt
+          grep -q "package: name='plus.rutika.m' versionCode='431' versionName='4.3.1'" build/APK-PACKAGE-INFO.txt
+          aapt dump resources build/Rubika-Pro-4.3.1.apk > build/APK-RESOURCES.txt
+          unzip -t build/Rubika-Pro-4.3.1.apk
+          sha256sum build/Rubika-Pro-4.3.1.apk | tee build/SHA256SUMS.txt
+          printf '%s\n' 'ساخته شده توسط محمد لطیفی' 'Latifi Development Team' > build/NOTICE.txt
+          printf '%s\n' 'لمس کوتاه چت مسیر اصلی بازکردن گفتگو را دارد. لمس طولانی وارد حالت انتخاب می‌شود و گزینهٔ رنگ فقط در همان منو ظاهر می‌شود. رنگ‌ها روی همین دستگاه ذخیره می‌شوند و برای سرور فرستاده نمی‌شوند. این APK با کلید امضای موقت ساخته شده است؛ پیش از حذف نسخهٔ قبلی از داده‌ها پشتیبان بگیرید.' > build/INSTALL-NOTES.txt
+
+      - name: Upload final APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rubika-Pro-4.3.1
+          path: |
+            build/Rubika-Pro-4.3.1.apk
+            build/SHA256SUMS.txt
+            build/INSTALL-NOTES.txt
+            build/NOTICE.txt
+            build/APK-PACKAGE-INFO.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish Rubika-Pro release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v4.3.1
+          target_commitish: rubika-pro-4.3.1
+          name: Rubika-Pro 4.3.1
+          prerelease: true
+          draft: false
+          generate_release_notes: false
+          body: |
+            Rubika-Pro 4.3.1 - Tap opens chat; 10-second hold opens color controls
+            - The color dialog receives a snapshot of selected chat IDs before the native action mode clears its selection list
+            - Incoming message colors are applied after ChatMessageCell resets its default theme paints
+            - Per-contact and per-group name/message colors remain local in app-private SharedPreferences
+            - Regular single tap retains the original callback and opens the chat
+            - The main dialogs list and search list use an exact 10000 ms long-press threshold
+            - Only after a continuous 10-second hold does the original selection menu appear, where local color controls are available
+            - Original advertisement and nameless/draft rows remain untouched
+            - Built from verified Rubika-Pro 4.2.7 APK
+            - Not device-tested
+            - New temporary signing key; review INSTALL-NOTES.txt
+          files: |
+            build/Rubika-Pro-4.3.1.apk
+            build/SHA256SUMS.txt
+            build/INSTALL-NOTES.txt
+            build/NOTICE.txt
+          fail_on_unmatched_files: true

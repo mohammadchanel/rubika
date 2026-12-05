@@ -74,3 +74,12 @@ python3 -m py_compile prepare-rubika-pro-4.2.7.py
 - [تغییرات 4.3.0](docs/FEATURES-4.3.0.md)
 - [راهنمای نصب 4.3.0](docs/INSTALL-4.3.0.md)
 - [گردش‌کار ساخت 4.3.0](.github/workflows/build-rubika-pro-4.3.0.yml)
+
+
+## Rubika-Pro 4.3.1
+
+اصلاح رفتار لمس: لمس کوتاه گفتگو را باز می‌کند؛ برای گزینهٔ رنگ باید انگشت را ۱۰ ثانیهٔ کامل نگه داری.
+
+- [تغییرات 4.3.1](docs/FEATURES-4.3.1.md)
+- [راهنمای نصب 4.3.1](docs/INSTALL-4.3.1.md)
+- [گردش‌کار ساخت 4.3.1](.github/workflows/build-rubika-pro-4.3.1.yml)
