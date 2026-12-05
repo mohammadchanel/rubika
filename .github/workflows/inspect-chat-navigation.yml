@@ -1,0 +1,78 @@
+name: Inspect Rubika-Pro chat navigation
+
+'on':
+  push:
+    branches:
+      - rubika-pro-4.3.5
+    paths:
+      - '.github/workflows/inspect-chat-navigation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Download and verify base
+        run: |
+          set -euo pipefail
+          mkdir -p tools input work
+          curl -fL --retry 3 --retry-all-errors https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o tools/apktool.jar
+          curl -fL --retry 3 --retry-all-errors https://github.com/mohammadchanel/rubika/releases/download/v4.2.7/Rubika-Pro-4.2.7.apk -o input/base.apk
+          echo '22693fd4ada491f0f113180a29e4ecbc25d153aacfa589cd519cc737e19823ef  input/base.apk' | sha256sum -c -
+          base64 -d source/prepare-rubika-pro-4.3.0.py.gz.b64 | gzip -dc > tools/prepare-4.3.0.py
+          java -Xmx5g -jar tools/apktool.jar d -f input/base.apk -o work/apktool
+          python3 tools/prepare-4.3.0.py work/apktool
+          python3 source/prepare-rubika-pro-4.3.4.py work/apktool
+      - name: Print original tap dispatch and chat toolbar implementation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path('work/apktool')
+          ui = root / 'smali_classes5/org/rbmain/ui'
+          print('===== DIALOGS ACTIVITY CLICK/LONG-CLICK REGISTRATIONS =====')
+          p = ui / 'DialogsActivity.smali'
+          lines = p.read_text(errors='replace').splitlines()
+          for i, line in enumerate(lines):
+              if 'setOnItemClickListener' in line or 'setOnItemLongClickListener' in line:
+                  print(f'--- DialogsActivity.smali:{i+1} ---')
+                  print('\\n'.join(f'{j+1}: {lines[j]}' for j in range(max(0,i-24), min(len(lines),i+12))))
+          print('===== DIALOGS LISTENER CLASSES =====')
+          for p in sorted(ui.glob('DialogsActivity*.smali')):
+              data = p.read_text(errors='replace')
+              if 'OnItemClickListenerExtended' in data or 'OnItemClickListener' in data or 'onItemClick' in data:
+                  print(f'--- {p.name} ---')
+                  for n, line in enumerate(data.splitlines(),1):
+                      if line.startswith('.class') or line.startswith('.implements') or line.startswith('.method') or 'onItemClick' in line or 'openChat' in line or 'presentFragment' in line:
+                          print(f'{n}: {line}')
+          print('===== CHATACTIVITY LIFECYCLE/MENU METHODS =====')
+          candidates = list(root.glob('smali_classes*/org/rbmain/ui/ChatActivity.smali'))
+          if not candidates:
+              candidates = list(root.glob('smali_classes*/**/ChatActivity.smali'))
+          for p in candidates:
+              lines = p.read_text(errors='replace').splitlines()
+              print(f'FILE={p} LINES={len(lines)}')
+              for n, line in enumerate(lines,1):
+                  if line.startswith('.method') and any(k in line.lower() for k in ['createview','onresume','onitemclick','actionbar','onfragmentcreate','onconfigurationchanged']):
+                      print(f'{n}: {line}')
+              for n, line in enumerate(lines,1):
+                  if 'ActionBarMenu;->addItem' in line or 'ActionBar;->createMenu' in line or 'ActionBarMenu;->addItemWithWidth' in line or 'addSubItem(' in line:
+                      print(f'--- toolbar call at {n} ---')
+                      print('\\n'.join(f'{j+1}: {lines[j]}' for j in range(max(0,n-12), min(len(lines),n+8))))
+          print('===== ACTION BAR MENU METHODS =====')
+          for p in root.glob('smali_classes*/org/rbmain/ui/ActionBar/ActionBarMenu.smali'):
+              print(f'FILE={p}')
+              for n,line in enumerate(p.read_text(errors='replace').splitlines(),1):
+                  if line.startswith('.method') and any(x in line for x in ['addItem','addItemWithWidth','addSubItem','onItemClick']):
+                      print(f'{n}: {line}')
+          PY
