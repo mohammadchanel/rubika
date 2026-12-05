@@ -192,3 +192,78 @@ if "LatifiLocalColors;->show(Landroid/content/Context;Ljava/util/ArrayList;)V" n
     raise RuntimeError("Settings helper does not open the existing local color screen")
 
 print("Prepared Rubika-Pro 4.3.6: native single-tap chat navigation is preserved; the per-chat Settings button is added through an isolated helper without reusing ChatActivity.createView registers.")
+
+
+import xml.etree.ElementTree as ET
+
+ANDROID_NS = "http://schemas.android.com/apk/res/android"
+ANDROID = "{" + ANDROID_NS + "}"
+ET.register_namespace("android", ANDROID_NS)
+
+manifest_path = require_file("AndroidManifest.xml")
+manifest_tree = ET.parse(manifest_path)
+manifest_root = manifest_tree.getroot()
+application = manifest_root.find("application")
+if application is None:
+    raise RuntimeError("AndroidManifest.xml has no application element")
+
+raster_icon = require_file("res/mipmap/ic_launcher.png")
+adaptive_icon = require_file("res/mipmap-anydpi-v26/ic_launcher.xml")
+round_icon = require_file("res/mipmap-anydpi-v26/ic_launcher_round.xml")
+
+for icon_path in (adaptive_icon, round_icon):
+    icon_root = ET.parse(icon_path).getroot()
+    icon_tag = icon_root.tag.rsplit("}", 1)[-1]
+    layer_tags = {child.tag.rsplit("}", 1)[-1] for child in list(icon_root)}
+    if icon_tag != "adaptive-icon" or not {"background", "foreground"}.issubset(layer_tags):
+        raise RuntimeError(f"Launcher adaptive icon is incomplete: {icon_path.relative_to(base)}")
+
+application.set(ANDROID + "icon", "@mipmap/ic_launcher")
+application.set(ANDROID + "roundIcon", "@mipmap/ic_launcher_round")
+
+launcher_activity = None
+for activity in application.findall("activity"):
+    if activity.get(ANDROID + "name") == "org.rbmain.ui.LaunchActivity":
+        launcher_activity = activity
+        break
+
+if launcher_activity is None:
+    raise RuntimeError("Main LaunchActivity is missing from AndroidManifest.xml")
+
+is_launcher = False
+for intent_filter in launcher_activity.findall("intent-filter"):
+    actions = {
+        item.get(ANDROID + "name")
+        for item in intent_filter.findall("action")
+    }
+    categories = {
+        item.get(ANDROID + "name")
+        for item in intent_filter.findall("category")
+    }
+    if "android.intent.action.MAIN" in actions and "android.intent.category.LAUNCHER" in categories:
+        is_launcher = True
+        break
+
+if not is_launcher:
+    raise RuntimeError("LaunchActivity does not declare the MAIN/LAUNCHER intent filter")
+
+launcher_activity.set(ANDROID + "icon", "@mipmap/ic_launcher")
+manifest_tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
+
+verified_root = ET.parse(manifest_path).getroot()
+verified_app = verified_root.find("application")
+verified_launcher = next(
+    (
+        activity for activity in verified_app.findall("activity")
+        if activity.get(ANDROID + "name") == "org.rbmain.ui.LaunchActivity"
+    ),
+    None,
+)
+if verified_app.get(ANDROID + "icon") != "@mipmap/ic_launcher":
+    raise RuntimeError("Application launcher icon was not assigned")
+if verified_app.get(ANDROID + "roundIcon") != "@mipmap/ic_launcher_round":
+    raise RuntimeError("Application round launcher icon was not assigned")
+if verified_launcher is None or verified_launcher.get(ANDROID + "icon") != "@mipmap/ic_launcher":
+    raise RuntimeError("LaunchActivity launcher icon was not assigned")
+
+print("PASS: application and LaunchActivity both reference the original launcher icon; adaptive and raster icon assets are present.")
