@@ -87,20 +87,24 @@ if "show(Landroid/content/Context;Ljava/util/ArrayList;)V" not in colors:
 
 chat_path = require_file("smali_classes4/org/rbmain/ui/ChatActivity.smali")
 chat_source = chat_path.read_text(encoding="utf-8")
-menu_anchor = "invoke-virtual {v8, v0}, Lorg/rbmain/ui/ActionBar/ActionBarMenu;->setRtlLayout(Z)V"
-if chat_source.count(menu_anchor) != 1:
-    raise RuntimeError("The unique ChatActivity action-bar menu anchor was not found")
+menu_anchor = "invoke-virtual {v0}, Lorg/rbmain/ui/ActionBar/ActionBar;->createMenu()Lorg/rbmain/ui/ActionBar/ActionBarMenu;"
+menu_position = chat_source.find(menu_anchor)
+if menu_position < 0:
+    raise RuntimeError("The ChatActivity main action-bar createMenu call was not found")
 if "0x7a15" in chat_source:
     raise RuntimeError("Custom settings toolbar item was already inserted")
-chat_source = chat_source.replace(
-    menu_anchor,
-    menu_anchor
-    + "\n\n"
+menu_result = "move-result-object v8"
+result_position = chat_source.find(menu_result, menu_position + len(menu_anchor))
+if result_position < 0:
+    raise RuntimeError("The ChatActivity main action-bar menu result was not found")
+insert_at = result_position + len(menu_result)
+settings_item = (
+    "\n\n"
     + "    const/16 v0, 0x7a15\n"
     + '    const-string v1, "\u062a\u0646\u0638\u06cc\u0645\u0627\u062a"\n'
-    + "    invoke-virtual {v8, v0, v1}, Lorg/rbmain/ui/ActionBar/ActionBarMenu;->addItem(ILjava/lang/CharSequence;)Lorg/rbmain/ui/ActionBar/ActionBarMenuItem;",
-    1,
+    + "    invoke-virtual {v8, v0, v1}, Lorg/rbmain/ui/ActionBar/ActionBarMenu;->addItem(ILjava/lang/CharSequence;)Lorg/rbmain/ui/ActionBar/ActionBarMenuItem;"
 )
+chat_source = chat_source[:insert_at] + settings_item + chat_source[insert_at:]
 chat_path.write_text(chat_source, encoding="utf-8")
 
 
