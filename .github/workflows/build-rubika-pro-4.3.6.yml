@@ -213,9 +213,6 @@ jobs:
           emulator-boot-timeout: 600
           retries: 2
           disable-animations: true
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
-        with:
           script: |
             set -euo pipefail
             mkdir -p build/emulator
@@ -231,6 +228,8 @@ jobs:
             adb shell monkey -p plus.rutika.m 1 | tee build/emulator/launch.txt
             sleep 5
             adb logcat -d -t 3000 > build/emulator/logcat-after-launch.txt
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
 
       - name: Upload build artifact
         if: always()
