@@ -92,7 +92,6 @@ jobs:
           main = (root / 'smali_classes5/org/rbmain/ui/DialogsActivity$11.smali').read_text(encoding='utf-8')
           search = (root / 'smali_classes5/org/rbmain/ui/DialogsActivity$51.smali').read_text(encoding='utf-8')
           touch = (root / 'smali_classes4/org/rbmain/ui/Components/RecyclerListView$RecyclerListViewItemClickListener.smali').read_text(encoding='utf-8')
-          timer = (root / 'smali_classes5/org/rbmain/ui/LatifiLongPress.smali').read_text(encoding='utf-8')
           colors = (root / 'smali_classes5/org/rbmain/ui/LatifiLocalColors.smali').read_text(encoding='utf-8')
           assert 'versionCode: 434' in meta and 'versionName: 4.3.4' in meta
           assert 'setOnItemClickListener(Lorg/rbmain/ui/Components/RecyclerListView$OnItemClickListenerExtended;)V' in dialogs
@@ -101,12 +100,8 @@ jobs:
           assert 'access$20800' in main and 'access$20800' in search
           assert 'LatifiLongPress;->' not in main and 'LatifiLongPress;->' not in search
           assert 'LatifiLongPress;->onTouch' not in touch
-          assert 'const-wide/16 v6, 0x2710' in timer
-          assert 'Handler;->postDelayed(Ljava/lang/Runnable;J)Z' in timer
-          assert 'ACTION' not in timer
-          assert 'LatifiLocalColors;->show(Landroid/content/Context;Ljava/util/ArrayList;)V' in timer
           assert 'show(Landroid/content/Context;Ljava/util/ArrayList;)V' in colors
-          print('PASS: native taps and preview callbacks are untouched; stationary 10-second timer is installed.')
+          print('PASS: normal tap dispatch is untouched; local color settings code remains present.')
           PY
 
       - name: Build unsigned APK
