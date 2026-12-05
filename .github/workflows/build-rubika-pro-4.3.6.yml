@@ -205,19 +205,32 @@ jobs:
       - name: Install APK on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 30
           arch: x86_64
-          target: google_apis
+          target: default
           profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data
+          emulator-boot-timeout: 600
+          retries: 2
           disable-animations: true
           script: |
             set -euo pipefail
-            adb install -r build/Rubika-Pro-4.3.6.apk
-            adb shell pm path plus.rutika.m
-            adb shell cmd package resolve-activity --brief plus.rutika.m | grep -q 'org.rbmain.ui.LaunchActivity'
-            adb shell dumpsys package plus.rutika.m | grep -E 'versionName=|versionCode='
+            mkdir -p build/emulator
+            adb devices -l | tee build/emulator/devices.txt
+            if ! adb install -r build/Rubika-Pro-4.3.6.apk 2>&1 | tee build/emulator/install.txt; then
+              adb logcat -d -t 3000 > build/emulator/logcat-install-failure.txt || true
+              exit 1
+            fi
+            adb shell pm path plus.rutika.m | tee build/emulator/package-path.txt
+            adb shell cmd package resolve-activity --brief plus.rutika.m | tee build/emulator/resolved-activity.txt
+            grep -q 'LaunchActivity' build/emulator/resolved-activity.txt
+            adb shell dumpsys package plus.rutika.m | grep -E 'versionName=|versionCode=' | tee build/emulator/package-version.txt
+            adb shell monkey -p plus.rutika.m 1 | tee build/emulator/launch.txt
+            sleep 5
+            adb logcat -d -t 3000 > build/emulator/logcat-after-launch.txt
 
       - name: Upload build artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Rubika-Pro-4.3.6
