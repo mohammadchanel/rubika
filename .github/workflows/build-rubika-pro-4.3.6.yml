@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: rubika-pro-4.3.6-${{ github.ref }}
+  group: rubika-pro-4.3.6-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
