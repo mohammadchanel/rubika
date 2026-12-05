@@ -5,7 +5,7 @@ name: Smoke-test Rubika-Pro 4.3.6
     branches:
       - rubika-pro-4.3.6-smoke
     paths:
-      - '.github/workflows/build-rubika-pro-4.3.6-smoke.yml'
+      - '.github/workflows/test-install-rubika-pro-4.3.6-api30.yml'
       - 'source/**'
       - 'docs/**'
       - 'README.md'
@@ -64,7 +64,7 @@ jobs:
             -o input/base.apk
           echo '22693fd4ada491f0f113180a29e4ecbc25d153aacfa589cd519cc737e19823ef  input/base.apk' | sha256sum -c -
           base64 -d source/prepare-rubika-pro-4.3.0.py.gz.b64 | gzip -dc > tools/prepare-4.3.0.py
-          python3 -m py_compile tools/prepare-4.3.0.py source/prepare-rubika-pro-4.3.4.py source/prepare-rubika-pro-4.3.6-smoke.py
+          python3 -m py_compile tools/prepare-4.3.0.py source/prepare-rubika-pro-4.3.4.py source/prepare-rubika-pro-4.3.6.py
 
       - name: Decode original APK
         shell: bash
@@ -78,7 +78,7 @@ jobs:
           set -euo pipefail
           python3 tools/prepare-4.3.0.py work/apktool
           python3 source/prepare-rubika-pro-4.3.4.py work/apktool
-          python3 source/prepare-rubika-pro-4.3.6-smoke.py work/apktool
+          python3 source/prepare-rubika-pro-4.3.6.py work/apktool
           mkdir -p build/diagnostics
           cp work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali build/diagnostics/
           cp work/apktool/smali_classes4/org/rbmain/ui/ChatActivity.smali build/diagnostics/
