@@ -6,7 +6,7 @@ on:
       - rubika-pro-4.2.7
     paths:
       - .github/workflows/build-rubika-pro.yml
-      - source/prepare-rubika-pro-4.2.7.py.gz
+      - source/prepare-rubika-pro-4.2.7.py.gz.b64
       - README.md
       - LICENSE-LATIFI.md
       - docs/**
@@ -62,7 +62,7 @@ jobs:
           curl -fL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o tools/apktool.jar
           curl -fL --retry 3 --retry-delay 2 https://github.com/mohammadchanel/rubika/releases/download/v4.1.1/rubika-plus-4.1.1.apk -o input/rubika-plus-4.1.1.apk
           echo "2fb3b40a8c273bcd9c704ada87f49128ec53ab0720412f03f0fb189a12fcb5de  input/rubika-plus-4.1.1.apk" | sha256sum --check
-          gzip -dc source/prepare-rubika-pro-4.2.7.py.gz > tools/prepare-rubika-pro-4.2.7.py
+          base64 --decode source/prepare-rubika-pro-4.2.7.py.gz.b64 | gzip -dc > tools/prepare-rubika-pro-4.2.7.py
           python3 -m py_compile tools/prepare-rubika-pro-4.2.7.py
 
       - name: Decode original APK

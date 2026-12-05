@@ -17,7 +17,7 @@
 
 ## ساختار مخزن
 
-- `source/prepare-rubika-pro-4.2.7.py.gz`: منبع کامل اسکریپت پچِ نوشته‌شده برای این نسخه، به‌صورت فشرده
+- `source/prepare-rubika-pro-4.2.7.py.gz.b64`: منبع کامل اسکریپت پچِ نوشته‌شده برای این نسخه، به‌صورت فشرده
 - `.github/workflows/build-rubika-pro.yml`: گردش‌کار ساخت و بررسی APK
 - `docs/FEATURES.md`: شرح قابلیت‌ها و مسیرها
 - `docs/BUILD-AND-INSTALL.md`: راهنمای ساخت و نصب
@@ -26,7 +26,7 @@
 
 برای استخراج منبع پچ در لینوکس یا macOS:
 ```sh
-gzip -dc source/prepare-rubika-pro-4.2.7.py.gz > prepare-rubika-pro-4.2.7.py
+base64 -d source/prepare-rubika-pro-4.2.7.py.gz.b64 | gzip -dc > prepare-rubika-pro-4.2.7.py
 python3 -m py_compile prepare-rubika-pro-4.2.7.py
 ```
 
