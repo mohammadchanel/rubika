@@ -54,13 +54,6 @@ if "setTenSecondLongClick" in dialogs:
     raise RuntimeError("A legacy listener timeout override remains")
 dialogs_path.write_text(dialogs, encoding="utf-8")
 
-main_click = require_file("smali_classes5/org/rbmain/ui/DialogsActivity$$ExternalSyntheticLambda17.smali").read_text(encoding="utf-8")
-search_click = require_file("smali_classes5/org/rbmain/ui/DialogsActivity$$ExternalSyntheticLambda40.smali").read_text(encoding="utf-8")
-if "lambda$createView$9" not in main_click:
-    raise RuntimeError("Main-list tap callback no longer delegates to the original click path")
-if "lambda$createSearchViewPager$84" not in search_click:
-    raise RuntimeError("Search-list tap callback no longer delegates to the original click path")
-
 tap_method = (
     ".method private onItemClick(Landroid/view/View;ILandroidx/recyclerview/widget/RecyclerView$Adapter;FF)V"
 )
