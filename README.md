@@ -65,3 +65,12 @@ python3 -m py_compile prepare-rubika-pro-4.2.7.py
 - [تغییرات 4.2.9](docs/FEATURES-4.2.9.md)
 - [راهنمای نصب 4.2.9](docs/INSTALL-4.2.9.md)
 - [گردش‌کار ساخت 4.2.9](.github/workflows/build-rubika-pro-4.2.9.yml)
+
+
+## Rubika-Pro 4.3.0
+
+رفع مشکل ذخیره و اعمال رنگ مخاطبان و پیام‌های دریافتی، و حفظ رفتار لمس: لمس کوتاه گفتگو را باز می‌کند؛ لمس طولانی منوی انتخاب و گزینه‌های رنگ را نشان می‌دهد.
+
+- [تغییرات 4.3.0](docs/FEATURES-4.3.0.md)
+- [راهنمای نصب 4.3.0](docs/INSTALL-4.3.0.md)
+- [گردش‌کار ساخت 4.3.0](.github/workflows/build-rubika-pro-4.3.0.yml)
