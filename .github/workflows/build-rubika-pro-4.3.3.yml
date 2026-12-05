@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: rubika-pro-4.3.3-\${{ github.ref }}
+  group: rubika-pro-4.3.3-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -41,7 +41,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SDK_ROOT="\${ANDROID_HOME:-\${ANDROID_SDK_ROOT:-}}"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           test -n "$SDK_ROOT"
           BUILD_TOOLS="$SDK_ROOT/build-tools/35.0.0"
           if [ ! -x "$BUILD_TOOLS/apksigner" ]; then
