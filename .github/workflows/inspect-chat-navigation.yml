@@ -87,6 +87,46 @@ jobs:
           for i,line in enumerate(lines):
               if 'const/16 v2, 0x7a11' in line or 'const/16 v2, 0x7a12' in line or 'const/16 v2, 0x7a13' in line or 'const/16 v2, 0x7a14' in line or 'const/16 v0, 0x7a11' in line or 'const/16 v0, 0x7a12' in line:
                   print('\\n'.join(f'{k+1}: {lines[k]}' for k in range(max(0,i-18),min(len(lines),i+10))))
+          
+          print('===== CHAT-ACTIVITY ACTIONBAR MENU CREATION =====')
+          p=ui4/'ChatActivity.smali'
+          lines=p.read_text(errors='replace').splitlines()
+          anchors=[i for i,line in enumerate(lines) if 'ActionBar;->createMenu()' in line]
+          print(f'CHAT MENU ANCHORS: {[i+1 for i in anchors[:20]]}')
+          for i in anchors[:4]:
+              print(f'--- ChatActivity createMenu anchor {i+1} ---')
+              print('\\n'.join(f'{k+1}: {lines[k]}' for k in range(max(0,i-24),min(len(lines),i+95))))
+          print('===== GHOSTSCOPE HELPERS =====')
+          for p in root.glob('smali_classes*/org/rbmain/ui/GhostScope.smali'):
+              data=p.read_text(errors='replace')
+              print(f'--- {p} ---')
+              for n,line in enumerate(data.splitlines(),1):
+                  if line.startswith('.class') or line.startswith('.method') or 'const-string' in line:
+                      print(f'{n}: {line}')
+          print('===== LOCAL COLOR HELPER METHODS AND UI STRINGS =====')
+          for p in root.glob('smali_classes*/org/rbmain/ui/LatifiLocalColors.smali'):
+              data=p.read_text(errors='replace')
+              print(f'--- {p} ---')
+              for n,line in enumerate(data.splitlines(),1):
+                  if line.startswith('.method') or 'const-string' in line:
+                      print(f'{n}: {line}')
+          print('===== AVAILABLE SETTINGS / PALETTE DRAWABLE RESOURCES =====')
+          for p in root.glob('res/values*/public.xml'):
+              for n,line in enumerate(p.read_text(errors='replace').splitlines(),1):
+                  if any(x in line.lower() for x in ['palette','settings','color','paint','brush','tune','edit']):
+                      print(f'{p}:{n}:{line.strip()}')
+          print('===== DIALOGS OPEN CHAT DISPATCH END =====')
+          d=ui5/'DialogsActivity.smali'
+          ls=d.read_text(errors='replace').splitlines()
+          for n,line in enumerate(ls):
+              if line.startswith('.method private onItemClick(Landroid/view/View;ILandroidx/recyclerview/widget/RecyclerView$Adapter;FF)V'):
+                  end=n+1
+                  while end<len(ls) and ls[end].strip()!='.end method': end+=1
+                  relevant=[k for k in range(n,end) if 'ChatActivity;-><init>' in ls[k] or 'presentFragment(Lorg/rbmain/ui/ActionBar/BaseFragment;)Z' in ls[k] or 'new-instance' in ls[k] and 'ChatActivity' in ls[k]]
+                  for k in relevant:
+                      print('\\n'.join(f'{t+1}: {ls[t]}' for t in range(max(n,k-4),min(end,k+5))))
+                  break
+
           print('===== CHAT ACTIVITY DIALOG ACCESSOR =====')
           dump_method(p if False else ui4/'ChatActivity.smali','getDialogId()J')
           print('===== ACTIONBAR MENU API =====')
