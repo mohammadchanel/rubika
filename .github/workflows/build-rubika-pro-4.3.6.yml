@@ -213,6 +213,9 @@ jobs:
           emulator-boot-timeout: 600
           retries: 2
           disable-animations: true
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
           script: |
             set -euo pipefail
             mkdir -p build/emulator
