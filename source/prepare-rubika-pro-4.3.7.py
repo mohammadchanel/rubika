@@ -81,7 +81,8 @@ def patch_action_mode_callback(block):
     if-ne v1, v2, :latifi_open_chat_continue
 
     iget-object v2, v0, Lorg/rbmain/ui/DialogsActivity$28;->this$0:Lorg/rbmain/ui/DialogsActivity;
-    iget-object v3, v2, Lorg/rbmain/ui/DialogsActivity;->selectedDialogs:Ljava/util/ArrayList;
+    invoke-static {v2}, Lorg/rbmain/ui/DialogsActivity;->access$22500(Lorg/rbmain/ui/DialogsActivity;)Ljava/util/ArrayList;
+    move-result-object v3
     if-eqz v3, :latifi_open_chat_done
 
     invoke-virtual {v3}, Ljava/util/ArrayList;->size()I
