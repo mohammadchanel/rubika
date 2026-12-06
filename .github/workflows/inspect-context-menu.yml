@@ -1,0 +1,49 @@
+name: Inspect Rubika chat context menu
+
+'on':
+  push:
+    branches:
+      - feature/open-chat-menu-diagnostic
+    paths:
+      - '.github/workflows/inspect-context-menu.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Download and decode base APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tools input work diagnostics
+          curl -fL --retry 3 --retry-all-errors https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o tools/apktool.jar
+          curl -fL --retry 3 --retry-all-errors https://github.com/mohammadchanel/rubika/releases/download/v4.2.7/Rubika-Pro-4.2.7.apk -o input/base.apk
+          echo '22693fd4ada491f0f113180a29e4ecbc25d153aacfa589cd519cc737e19823ef  input/base.apk' | sha256sum -c -
+          java -Xmx5g -jar tools/apktool.jar d -f input/base.apk -o work/apktool
+      - name: Collect native menu implementation
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT=work/apktool
+          mkdir -p diagnostics/smali/ui diagnostics/smali/actionbar diagnostics/resources
+          cp "$ROOT"/smali_classes5/org/rbmain/ui/DialogsActivity*.smali diagnostics/smali/ui/
+          cp "$ROOT"/smali_classes4/org/rbmain/ui/ActionBar/*.smali diagnostics/smali/actionbar/
+          find "$ROOT"/smali_classes* -path '*/org/rbmain/ui/*' -type f -name '*.smali' -print0 | xargs -0 grep -lE 'onItemClick\(I\)V|createActionMode|createMenu\(\)|showSubMenu|addSubItem|addItem\(' > diagnostics/menu-related-files.txt || true
+          cp "$ROOT"/smali_classes5/org/rbmain/ui/DialogsActivity.smali diagnostics/
+          find "$ROOT"/res -path '*/values*/*.xml' -type f -exec cp --parents {} diagnostics/resources/ \;
+          grep -RniE 'archive|mark as read|clear history|clear cache|hide|lock|color' "$ROOT"/res/values* > diagnostics/string-hits.txt || true
+          tar -czf rubika-context-menu-diagnostics.tar.gz diagnostics
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rubika-context-menu-diagnostics
+          path: rubika-context-menu-diagnostics.tar.gz
+          if-no-files-found: error
