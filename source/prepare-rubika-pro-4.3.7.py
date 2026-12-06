@@ -53,7 +53,7 @@ def patch_action_mode(block):
     addition = (
         "    const/16 v1, 0x7b03\n"
         "    const v2, 0x7f0806fd\n"
-        '    const-string v3, "\\u0628\\u0627\\u0632 \\u06a9\\u0631\\u062f\\u0646 \\u0686\\u062a"\n'
+        '    const-string v3, "\u0628\u0627\u0632 \u06a9\u0631\u062f\u0646 \u0686\u062a"\n'
         "    invoke-virtual {v0, v1, v2, v3}, Lorg/rbmain/ui/ActionBar/ActionBarMenuItem;->addSubItem(IILjava/lang/CharSequence;)Lorg/rbmain/ui/ActionBar/ActionBarMenuSubItem;\n\n"
     )
     return block.replace(anchor, addition + anchor, 1)
