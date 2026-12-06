@@ -152,7 +152,7 @@ jobs:
           assert '0x7b04' in dialogs and '0x7f0806fd' in dialogs
           assert 'باز کردن چت' in dialogs
           assert '0x7b04' in action_mode_callback
-          assert 'selectedDialogs:Ljava/util/ArrayList;' in action_mode_callback
+          assert 'access$22500(Lorg/rbmain/ui/DialogsActivity;)Ljava/util/ArrayList;' in action_mode_callback
           assert 'checkCanOpenChat(Landroid/os/Bundle;Lorg/rbmain/ui/ActionBar/BaseFragment;)Z' in action_mode_callback
           assert 'ChatActivity;-><init>(Landroid/os/Bundle;)V' in action_mode_callback
           assert 'presentFragment(Lorg/rbmain/ui/ActionBar/BaseFragment;)Z' in action_mode_callback
