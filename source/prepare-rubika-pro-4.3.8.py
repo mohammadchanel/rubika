@@ -90,7 +90,7 @@ helper = r""".class public final Lorg/rbmain/ui/LatifiOpenSelectedChat;
 .super Ljava/lang/Object;
 
 .method public static open(Lorg/rbmain/ui/DialogsActivity;)V
-    .locals 18
+    .locals 15
 
     if-eqz p0, :latifi_open_done
 
@@ -182,9 +182,9 @@ helper = r""".class public final Lorg/rbmain/ui/LatifiOpenSelectedChat;
     sget-object v14, Lir/aaap/messengercore/model/ChannelOpenSource;->CHAT_LIST:Lir/aaap/messengercore/model/ChannelOpenSource;
     invoke-static {v5, v14}, Lorg/rbmain/ui/ChatActivity;->setSource(Landroid/os/Bundle;Lir/aaap/messengercore/model/ChannelOpenSource;)V
 
-    new-instance v15, Lorg/rbmain/ui/ChatActivity;
-    invoke-direct {v15, v5}, Lorg/rbmain/ui/ChatActivity;-><init>(Landroid/os/Bundle;)V
-    invoke-virtual {p0, v15}, Lorg/rbmain/ui/DialogsActivity;->presentFragment(Lorg/rbmain/ui/ActionBar/BaseFragment;)Z
+    new-instance v14, Lorg/rbmain/ui/ChatActivity;
+    invoke-direct {v14, v5}, Lorg/rbmain/ui/ChatActivity;-><init>(Landroid/os/Bundle;)V
+    invoke-virtual {p0, v14}, Lorg/rbmain/ui/DialogsActivity;->presentFragment(Lorg/rbmain/ui/ActionBar/BaseFragment;)Z
 
     :latifi_open_done
     return-void
