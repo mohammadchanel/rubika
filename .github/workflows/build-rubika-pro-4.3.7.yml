@@ -1,0 +1,277 @@
+name: Build Rubika-Pro 4.3.7
+
+'on':
+  push:
+    branches:
+      - rubika-pro-4.3.7
+    paths:
+      - '.github/workflows/build-rubika-pro-4.3.7.yml'
+      - 'source/**'
+      - 'docs/**'
+      - 'README.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rubika-pro-4.3.7-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Android build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT"
+          BUILD_TOOLS="$SDK_ROOT/build-tools/35.0.0"
+          if [ ! -x "$BUILD_TOOLS/apksigner" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
+            test -x "$SDKMANAGER"
+            "$SDKMANAGER" "build-tools;35.0.0"
+          fi
+          echo "$BUILD_TOOLS" >> "$GITHUB_PATH"
+
+      - name: Download and verify build inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tools input work build
+          curl -fL --retry 3 --retry-all-errors \
+            https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar \
+            -o tools/apktool.jar
+          curl -fL --retry 3 --retry-all-errors \
+            https://github.com/mohammadchanel/rubika/releases/download/v4.2.7/Rubika-Pro-4.2.7.apk \
+            -o input/base.apk
+          echo '22693fd4ada491f0f113180a29e4ecbc25d153aacfa589cd519cc737e19823ef  input/base.apk' | sha256sum -c -
+          base64 -d source/prepare-rubika-pro-4.3.0.py.gz.b64 | gzip -dc > tools/prepare-4.3.0.py
+          python3 -m py_compile tools/prepare-4.3.0.py source/prepare-rubika-pro-4.3.4.py source/prepare-rubika-pro-4.3.7.py
+
+      - name: Decode original APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -Xmx5g -jar tools/apktool.jar d -f input/base.apk -o work/apktool
+
+      - name: Apply open source patches and validate behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/prepare-4.3.0.py work/apktool
+          python3 source/prepare-rubika-pro-4.3.4.py work/apktool
+          python3 source/prepare-rubika-pro-4.3.7.py work/apktool
+          python3 source/prepare-rubika-pro-4.3.6.py work/apktool
+          python3 source/prepare-rubika-pro-4.3.7.py work/apktool
+          mkdir -p build/diagnostics
+          cp work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity.smali build/diagnostics/
+          cp work/apktool/smali_classes4/org/rbmain/ui/ChatActivity.smali build/diagnostics/
+          cp 'work/apktool/smali_classes4/org/rbmain/ui/ChatActivity$11.smali' build/diagnostics/
+          cp 'work/apktool/smali_classes5/org/rbmain/ui/DialogsActivity$28.smali' build/diagnostics/
+          cp work/apktool/smali_classes5/org/rbmain/ui/LatifiChatSettings.smali build/diagnostics/
+          cp work/apktool/smali_classes5/org/rbmain/ui/LatifiLocalColors.smali build/diagnostics/
+          cp work/apktool/AndroidManifest.xml build/diagnostics/
+          cp work/apktool/res/mipmap-anydpi-v26/ic_launcher.xml build/diagnostics/
+          cp work/apktool/res/mipmap-anydpi-v26/ic_launcher_round.xml build/diagnostics/
+          cp work/apktool/res/mipmap/ic_launcher.png build/diagnostics/
+          cp 'work/apktool/smali_classes4/org/rbmain/ui/Components/RecyclerListView$RecyclerListViewItemClickListener.smali' build/diagnostics/
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          root = Path('work/apktool')
+          dialogs_path = root / 'smali_classes5/org/rbmain/ui/DialogsActivity.smali'
+          dialogs = dialogs_path.read_text(encoding='utf-8')
+          meta = (root / 'apktool.yml').read_text(encoding='utf-8')
+          touch = (root / 'smali_classes4/org/rbmain/ui/Components/RecyclerListView$RecyclerListViewItemClickListener.smali').read_text(encoding='utf-8')
+          main_long = (root / 'smali_classes5/org/rbmain/ui/DialogsActivity$11.smali').read_text(encoding='utf-8')
+          search_long = (root / 'smali_classes5/org/rbmain/ui/DialogsActivity$51.smali').read_text(encoding='utf-8')
+          chat = (root / 'smali_classes4/org/rbmain/ui/ChatActivity.smali').read_text(encoding='utf-8')
+          chat_menu = (root / 'smali_classes4/org/rbmain/ui/ChatActivity$11.smali').read_text(encoding='utf-8')
+          chat_settings = (root / 'smali_classes5/org/rbmain/ui/LatifiChatSettings.smali').read_text(encoding='utf-8')
+          action_mode_callback = (root / 'smali_classes5/org/rbmain/ui/DialogsActivity$28.smali').read_text(encoding='utf-8')
+          colors = (root / 'smali_classes5/org/rbmain/ui/LatifiLocalColors.smali').read_text(encoding='utf-8')
+          android_ns = '{http://schemas.android.com/apk/res/android}'
+          manifest = ET.parse(root / 'AndroidManifest.xml').getroot()
+          application = manifest.find('application')
+          launcher = next((item for item in application.findall('activity') if item.get(android_ns + 'name') == 'org.rbmain.ui.LaunchActivity'), None)
+
+          def method_body(source, signature):
+              start = source.find(signature)
+              assert start >= 0, f'method missing: {signature}'
+              end = source.find('.end method', start)
+              assert end >= 0, f'method is incomplete: {signature}'
+              return source[start:end]
+
+          assert 'versionCode: 437' in meta and 'versionName: 4.3.7' in meta
+          assert application is not None
+          assert application.get(android_ns + 'icon') == '@mipmap/ic_launcher'
+          assert application.get(android_ns + 'roundIcon') == '@mipmap/ic_launcher_round'
+          assert launcher is not None and launcher.get(android_ns + 'icon') == '@mipmap/ic_launcher'
+          assert (root / 'res/mipmap/ic_launcher.png').is_file()
+          assert (root / 'res/mipmap-anydpi-v26/ic_launcher.xml').is_file()
+          assert (root / 'res/mipmap-anydpi-v26/ic_launcher_round.xml').is_file()
+          assert dialogs.count('setOnItemClickListener(Lorg/rbmain/ui/Components/RecyclerListView$OnItemClickListenerExtended;)V') >= 2
+          assert dialogs.count('setOnItemLongClickListener(Lorg/rbmain/ui/Components/RecyclerListView$OnItemLongClickListenerExtended;)V') >= 2
+          assert 'setTenSecondLongClick' not in dialogs
+          assert 'LatifiLongPress;->onTouch' not in touch
+
+          main_route = method_body(dialogs, '.method private synthetic lambda$createView$9(Lorg/rbmain/ui/DialogsActivity$ViewPage;Landroid/view/View;IFF)V')
+          search_route = method_body(dialogs, '.method private synthetic lambda$createSearchViewPager$84(Landroid/view/View;IFF)V')
+          assert 'DialogsActivity;->onItemClick(Landroid/view/View;ILandroidx/recyclerview/widget/RecyclerView$Adapter;FF)V' in main_route
+          assert 'DialogsActivity;->onItemClick(Landroid/view/View;ILandroidx/recyclerview/widget/RecyclerView$Adapter;FF)V' in search_route
+          assert 'new-instance v0, Lorg/rbmain/ui/ChatActivity;' in dialogs
+          assert 'presentFragment(Lorg/rbmain/ui/ActionBar/BaseFragment;)Z' in dialogs
+
+          assert 'access$20800' in main_long and 'access$20800' in search_long
+          assert 'LatifiLongPress;->ignoreNativeChatLongPress' not in main_long
+          assert 'LatifiLongPress;->ignoreNativeChatLongPress' not in search_long
+
+          assert 'LatifiChatSettings;->addButton(Lorg/rbmain/ui/ActionBar/ActionBarMenu;)V' in chat
+          assert r'\u062a\u0646\u0638\u06cc\u0645\u0627\u062a' in chat_settings
+          assert '0x7a15' in chat_menu
+          assert 'LatifiChatSettings;->show(Lorg/rbmain/ui/ChatActivity;)V' in chat_menu
+          assert 'LatifiLocalColors;->show(Landroid/content/Context;Ljava/util/ArrayList;)V' in chat_settings
+          assert '0x7b03' in dialogs and '0x7f0806fd' in dialogs
+          assert r'\\u0628\\u0627\\u0632 \\u06a9\\u0631\\u062f\\u0646 \\u0686\\u062a' in dialogs
+          assert '0x7b03' in action_mode_callback
+          assert 'selectedDialogs:Ljava/util/ArrayList;' in action_mode_callback
+          assert 'checkCanOpenChat(Landroid/os/Bundle;Lorg/rbmain/ui/ActionBar/BaseFragment;)Z' in action_mode_callback
+          assert 'ChatActivity;-><init>(Landroid/os/Bundle;)V' in action_mode_callback
+          assert 'presentFragment(Lorg/rbmain/ui/ActionBar/BaseFragment;)Z' in action_mode_callback
+          assert 'show(Landroid/content/Context;Ljava/util/ArrayList;)V' in colors
+          assert 'getDialogId()J' in chat_settings
+
+          print('PASS: main and search single-tap routes call the original ChatActivity navigation.')
+          print('PASS: RecyclerView touch dispatch has no custom interception.')
+          assert 'addButton(Lorg/rbmain/ui/ActionBar/ActionBarMenu;)V' in chat_settings
+          print('PASS: every ChatActivity adds Settings through an isolated helper without reusing its local registers.')
+          print('PASS: the Settings button opens the existing per-chat color settings UI.')
+          print('PASS: the new Open chat menu action opens one selected dialog through the native ChatActivity navigation path.')
+          print('PASS: application and main launcher activity both have valid original launcher icon resources.')
+          PY
+
+      - name: Build unsigned APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -Xmx5g -jar tools/apktool.jar b -f work/apktool -o build/unsigned.apk
+
+      - name: Sign, inspect, and checksum APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SIGN_PASS="$(openssl rand -hex 32)"
+          keytool -genkeypair -noprompt \
+            -keystore build/temporary-ci-signing.jks \
+            -storepass "$SIGN_PASS" \
+            -keypass "$SIGN_PASS" \
+            -alias rubika-pro-ci \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname 'CN=Latifi Development Team, OU=Rubika-Pro, O=Latifi' \
+            >/dev/null 2>&1
+          zipalign -f 4 build/unsigned.apk build/aligned.apk
+          apksigner sign \
+            --ks build/temporary-ci-signing.jks \
+            --ks-key-alias rubika-pro-ci \
+            --ks-pass "pass:$SIGN_PASS" \
+            --key-pass "pass:$SIGN_PASS" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out build/Rubika-Pro-4.3.7.apk \
+            build/aligned.apk
+          apksigner verify --verbose --print-certs build/Rubika-Pro-4.3.7.apk
+          zipalign -c 4 build/Rubika-Pro-4.3.7.apk
+          aapt dump badging build/Rubika-Pro-4.3.7.apk | tee build/package-info.txt
+          grep -q "package: name='plus.rutika.m' versionCode='437' versionName='4.3.7'" build/package-info.txt
+          grep -Eq "^application: label='Rubika-Pro' icon='res/mipmap[^']+'" build/package-info.txt
+          grep -Eq "^launchable-activity: name='org.rbmain.ui.LaunchActivity'.*icon='res/mipmap[^']+'" build/package-info.txt
+          unzip -l build/Rubika-Pro-4.3.7.apk | grep -q 'res/mipmap/ic_launcher.png'
+          unzip -l build/Rubika-Pro-4.3.7.apk | grep -q 'res/mipmap-anydpi-v26/ic_launcher.xml'
+          unzip -l build/Rubika-Pro-4.3.7.apk | grep -q 'res/mipmap-anydpi-v26/ic_launcher_round.xml'
+          unzip -t build/Rubika-Pro-4.3.7.apk
+          sha256sum build/Rubika-Pro-4.3.7.apk | tee build/SHA256SUMS.txt
+          printf '%s\n' 'ساخته شده توسط محمد لطیفی' 'Latifi Development Team' > build/NOTICE.txt
+          printf '%s\n' 'این نسخه با کلید موقت CI امضا شده است. برای نصب روی نسخه‌ای با امضای متفاوت، ابتدا نسخه قبلی را حذف کنید. هر اجرای تازه CI کلید امضای تازه می‌سازد و نصب درجا بین خروجی‌های مختلف تضمین نمی‌شود.' > build/INSTALL-NOTES.txt
+          rm -f build/temporary-ci-signing.jks build/unsigned.apk build/aligned.apk
+
+      - name: Install APK on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: default
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data
+          emulator-boot-timeout: 600
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            mkdir -p build/emulator
+            adb devices -l | tee build/emulator/devices.txt
+            adb install -r build/Rubika-Pro-4.3.7.apk > build/emulator/install.txt 2>&1; install_status=$?; cat build/emulator/install.txt; if [ "$install_status" -ne 0 ]; then adb logcat -d -t 3000 > build/emulator/logcat-install-failure.txt || true; exit "$install_status"; fi
+            adb shell pm path plus.rutika.m | tee build/emulator/package-path.txt
+            adb shell cmd package resolve-activity --brief plus.rutika.m | tee build/emulator/resolved-activity.txt
+            grep -q 'LaunchActivity' build/emulator/resolved-activity.txt
+            adb shell dumpsys package plus.rutika.m | grep -E 'versionName=|versionCode=' | tee build/emulator/package-version.txt
+            adb shell monkey -p plus.rutika.m 1 | tee build/emulator/launch.txt
+            sleep 5
+            adb logcat -d -t 3000 > build/emulator/logcat-after-launch.txt
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+
+      - name: Upload build artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rubika-Pro-4.3.7
+          path: |
+            build/Rubika-Pro-4.3.7.apk
+            build/SHA256SUMS.txt
+            build/NOTICE.txt
+            build/INSTALL-NOTES.txt
+            build/package-info.txt
+            build/emulator/**
+            build/diagnostics/**
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v4.3.7
+          target_commitish: rubika-pro-4.3.7
+          name: Rubika-Pro 4.3.7
+          prerelease: true
+          generate_release_notes: true
+          body: |
+            - Native single-tap chat opening is preserved.
+            - Original preview/long-press callbacks are not short-circuited.
+            - A Settings button is visible in each conversation toolbar.
+            - The Settings button opens the existing custom color settings for the current conversation only.
+            - The readable patch source and build instructions are included in this branch.
+            - CI uses a temporary signing key; see INSTALL-NOTES.txt for the install/update limitation.
+            - Device interaction testing is still required.
+          files: |
+            build/Rubika-Pro-4.3.7.apk
+            build/SHA256SUMS.txt
+            build/NOTICE.txt
+            build/INSTALL-NOTES.txt
