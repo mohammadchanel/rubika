@@ -150,7 +150,7 @@ jobs:
           assert 'LatifiChatSettings;->show(Lorg/rbmain/ui/ChatActivity;)V' in chat_menu
           assert 'LatifiLocalColors;->show(Landroid/content/Context;Ljava/util/ArrayList;)V' in chat_settings
           assert '0x7b04' in dialogs and '0x7f0806fd' in dialogs
-          assert r'\u0628\u0627\u0632 \u06a9\u0631\u062f\u0646 \u0686\u062a' in dialogs
+          assert 'باز کردن چت' in dialogs
           assert '0x7b04' in action_mode_callback
           assert 'selectedDialogs:Ljava/util/ArrayList;' in action_mode_callback
           assert 'checkCanOpenChat(Landroid/os/Bundle;Lorg/rbmain/ui/ActionBar/BaseFragment;)Z' in action_mode_callback
