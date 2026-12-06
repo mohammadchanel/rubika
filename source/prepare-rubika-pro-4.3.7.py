@@ -45,13 +45,13 @@ dialogs_path = require_file("smali_classes5/org/rbmain/ui/DialogsActivity.smali"
 
 
 def patch_action_mode(block):
-    if "0x7b03" in block:
+    if "0x7b04" in block:
         raise RuntimeError("The Open chat menu item already exists")
     anchor = '    const-string v1, "Archive"\n'
     if block.count(anchor) != 1:
         raise RuntimeError("The action-mode overflow submenu anchor is missing or ambiguous")
     addition = (
-        "    const/16 v1, 0x7b03\n"
+        "    const/16 v1, 0x7b04\n"
         "    const v2, 0x7f0806fd\n"
         '    const-string v3, "\u0628\u0627\u0632 \u06a9\u0631\u062f\u0646 \u0686\u062a"\n'
         "    invoke-virtual {v0, v1, v2, v3}, Lorg/rbmain/ui/ActionBar/ActionBarMenuItem;->addSubItem(IILjava/lang/CharSequence;)Lorg/rbmain/ui/ActionBar/ActionBarMenuSubItem;\n\n"
@@ -70,14 +70,14 @@ callback_path = require_file("smali_classes5/org/rbmain/ui/DialogsActivity$28.sm
 
 
 def patch_action_mode_callback(block):
-    if "0x7b03" in block or "latifi_open_chat_" in block:
+    if "0x7b04" in block or "latifi_open_chat_" in block:
         raise RuntimeError("The Open chat action callback already exists")
     anchor = "    move/from16 v1, p1\n"
     if block.count(anchor) != 1:
         raise RuntimeError("The action-mode item callback entry is missing or ambiguous")
     hook = """    move/from16 v1, p1
 
-    const/16 v2, 0x7b03
+    const/16 v2, 0x7b04
     if-ne v1, v2, :latifi_open_chat_continue
 
     iget-object v2, v0, Lorg/rbmain/ui/DialogsActivity$28;->this$0:Lorg/rbmain/ui/DialogsActivity;
@@ -149,11 +149,11 @@ patch_method(
 
 dialogs = dialogs_path.read_text(encoding="utf-8")
 callback = callback_path.read_text(encoding="utf-8")
-if dialogs.count("0x7b03") != 1:
+if dialogs.count("0x7b04") != 1:
     raise RuntimeError("Open chat menu item was not installed exactly once")
 if "msg_viewchats" not in require_file("res/values/public.xml").read_text(encoding="utf-8"):
     raise RuntimeError("The native Open chat menu icon resource is unavailable")
-if "0x7b03" not in callback:
+if "0x7b04" not in callback:
     raise RuntimeError("Open chat click handling is missing")
 if "selectedDialogs:Ljava/util/ArrayList;" not in callback:
     raise RuntimeError("Open chat does not read the selected dialog")
