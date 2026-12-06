@@ -1,0 +1,106 @@
+name: Inspect Rubika 4.1.1 chat navigation
+
+'on':
+  push:
+    branches:
+      - rubika-pro-4.3.8
+    paths:
+      - '.github/workflows/inspect-rubika-4.1.1.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Download original APKs and Apktool
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tools input work output
+          curl -fL --retry 4 --retry-all-errors https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o tools/apktool.jar
+          curl -fL --retry 4 --retry-all-errors https://github.com/mohammadchanel/rubika/releases/download/v4.1.1/rubika-plus-4.1.1.apk -o input/rubika-4.1.1.apk
+          echo '2fb3b40a8c273bcd9c704ada87f49128ec53ab0720412f03f0fb189a12fcb5de  input/rubika-4.1.1.apk' | sha256sum -c -
+          curl -fL --retry 4 --retry-all-errors https://github.com/mohammadchanel/rubika/releases/download/v4.2.7/Rubika-Pro-4.2.7.apk -o input/rubika-4.2.7.apk
+          echo '22693fd4ada491f0f113180a29e4ecbc25d153aacfa589cd519cc737e19823ef  input/rubika-4.2.7.apk' | sha256sum -c -
+      - name: Decode original APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -Xmx5g -jar tools/apktool.jar d -f input/rubika-4.1.1.apk -o work/v411
+          java -Xmx5g -jar tools/apktool.jar d -f input/rubika-4.2.7.apk -o work/v427
+      - name: Extract chat navigation source and resource maps
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, shutil
+
+          out = Path("output")
+          out.mkdir(exist_ok=True)
+
+          def extract(label, root):
+              dest = out / label
+              dest.mkdir(exist_ok=True)
+              files = list(root.glob("smali_classes*/org/rbmain/ui/DialogsActivity*.smali"))
+              files += list(root.glob("smali_classes*/org/rbmain/ui/ChatActivity*.smali"))
+              files += list(root.glob("smali_classes*/org/rbmain/ui/ActionBar/ActionBarMenu*.smali"))
+              files += list(root.glob("smali_classes*/org/rbmain/messenger/MessagesController.smali"))
+              for p in files:
+                  target = dest / p.name
+                  shutil.copy2(p, target)
+              for rel in ["apktool.yml", "AndroidManifest.xml", "res/values/public.xml"]:
+                  p = root / rel
+                  if p.exists():
+                      target = dest / rel.replace("/", "_")
+                      shutil.copy2(p, target)
+              report = []
+              for p in files:
+                  if p.name.startswith("DialogsActivity") or p.name.startswith("ChatActivity"):
+                      lines = p.read_text(errors="replace").splitlines()
+                      report.append(f"===== {p} =====")
+                      report.append("CLASS AND METHODS")
+                      for i, line in enumerate(lines):
+                          if line.startswith(".class") or line.startswith(".method"):
+                              report.append(f"{i+1}: {line}")
+                      patterns = [
+                          "ChatActivity;-><init>",
+                          "presentFragment(Lorg/rbmain/ui/ActionBar/BaseFragment;)Z",
+                          "checkCanOpenChat(",
+                          "selectedDialogs",
+                          "ActionMode",
+                          "onActionBarItemClick",
+                          "onItemClick(I)V",
+                          "getDialogId()J",
+                          "onDialogSelected",
+                      ]
+                      for i, line in enumerate(lines):
+                          if any(x in line for x in patterns):
+                              report.append(f"--- context {p.name}:{i+1} ---")
+                              for j in range(max(0, i-7), min(len(lines), i+12)):
+                                  report.append(f"{j+1}: {lines[j]}")
+              (dest / "navigation-report.txt").write_text("\n".join(report), encoding="utf-8")
+              return len(files)
+          
+          n1 = extract("rubika-4.1.1", Path("work/v411"))
+          n2 = extract("rubika-4.2.7", Path("work/v427"))
+          (out / "SUMMARY.txt").write_text(
+              f"4.1.1 extracted files: {n1}\n4.2.7 extracted files: {n2}\n",
+              encoding="utf-8"
+          )
+          PY
+          tar -czf rubika-4.1.1-chat-navigation-source.tar.gz output
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rubika-4.1.1-chat-navigation-source
+          path: rubika-4.1.1-chat-navigation-source.tar.gz
+          if-no-files-found: error
