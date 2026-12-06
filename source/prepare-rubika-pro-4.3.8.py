@@ -44,18 +44,9 @@ metadata.write_text(meta, encoding="utf-8")
 dialogs_path = require_file("smali_classes5/org/rbmain/ui/DialogsActivity.smali")
 
 
-def patch_action_mode(block):
-    if "0x7b04" not in block:
-        raise RuntimeError("The version 4.3.7 Open chat menu item is missing")
-    return block
-
-
-patch_method(
-    dialogs_path,
-    ".method private createActionMode(Ljava/lang/String;)V",
-    "DialogsActivity.createActionMode",
-    patch_action_mode,
-)
+dialogs = dialogs_path.read_text(encoding="utf-8")
+if dialogs.count("0x7b04") != 1:
+    raise RuntimeError("The version 4.3.7 Open chat menu item is missing or duplicated")
 
 callback_path = require_file("smali_classes5/org/rbmain/ui/DialogsActivity$28.smali")
 
