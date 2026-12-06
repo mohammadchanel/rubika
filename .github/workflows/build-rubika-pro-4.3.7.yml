@@ -64,7 +64,7 @@ jobs:
             -o input/base.apk
           echo '22693fd4ada491f0f113180a29e4ecbc25d153aacfa589cd519cc737e19823ef  input/base.apk' | sha256sum -c -
           base64 -d source/prepare-rubika-pro-4.3.0.py.gz.b64 | gzip -dc > tools/prepare-4.3.0.py
-          python3 -m py_compile tools/prepare-4.3.0.py source/prepare-rubika-pro-4.3.4.py source/prepare-rubika-pro-4.3.7.py
+          python3 -m py_compile tools/prepare-4.3.0.py source/prepare-rubika-pro-4.3.4.py source/prepare-rubika-pro-4.3.6.py source/prepare-rubika-pro-4.3.7.py
 
       - name: Decode original APK
         shell: bash
@@ -78,7 +78,6 @@ jobs:
           set -euo pipefail
           python3 tools/prepare-4.3.0.py work/apktool
           python3 source/prepare-rubika-pro-4.3.4.py work/apktool
-          python3 source/prepare-rubika-pro-4.3.7.py work/apktool
           python3 source/prepare-rubika-pro-4.3.6.py work/apktool
           python3 source/prepare-rubika-pro-4.3.7.py work/apktool
           mkdir -p build/diagnostics
