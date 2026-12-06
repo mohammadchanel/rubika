@@ -155,8 +155,8 @@ if "msg_viewchats" not in require_file("res/values/public.xml").read_text(encodi
     raise RuntimeError("The native Open chat menu icon resource is unavailable")
 if "0x7b04" not in callback:
     raise RuntimeError("Open chat click handling is missing")
-if "selectedDialogs:Ljava/util/ArrayList;" not in callback:
-    raise RuntimeError("Open chat does not read the selected dialog")
+if "access$22500(Lorg/rbmain/ui/DialogsActivity;)Ljava/util/ArrayList;" not in callback:
+    raise RuntimeError("Open chat does not use the native selected-dialog accessor")
 if "checkCanOpenChat(Landroid/os/Bundle;Lorg/rbmain/ui/ActionBar/BaseFragment;)Z" not in callback:
     raise RuntimeError("Open chat does not perform native access validation")
 if "ChatActivity;-><init>(Landroid/os/Bundle;)V" not in callback:
